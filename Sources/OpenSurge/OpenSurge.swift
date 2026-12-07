@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 
 enum Page: String, CaseIterable, Identifiable {
@@ -39,7 +40,7 @@ enum Page: String, CaseIterable, Identifiable {
 
   private func disableSystemProxyIfNeeded() {
     guard system.enabled else { return }
-    do { try system.set(false, port: engine.port) } catch {
+    do { try system.restoreAutomatically(port: engine.port) } catch {
       engine.error = error.localizedDescription
     }
   }
@@ -50,7 +51,7 @@ enum Page: String, CaseIterable, Identifiable {
     engine.onWillStop = { [weak self] in self?.disableSystemProxyIfNeeded() }
     engine.onUnexpectedExit = { [weak self] in self?.disableSystemProxyIfNeeded() }
     if system.enabled {
-      do { try system.set(false, port: engine.port) } catch {
+      do { try system.restoreAutomatically(port: engine.port) } catch {
         engine.error =
           "Restore the previous system proxy in Overview. " + error.localizedDescription
       }
@@ -91,151 +92,183 @@ struct OpenSurgeApp: App {
     }.windowStyle(.hiddenTitleBar).defaultSize(width: 1180, height: 680)
     MenuBarExtra("Open Surge", systemImage: "waveform.path.ecg.rectangle") {
       Tray(engine: app.engine, system: app.system)
-    }
+    }.menuBarExtraStyle(.window)
+  }
+}
+
+// Redraw the menu commands independently of the engine's live traffic samples.
+final class TrayMenuState: ObservableObject {
+  let objectWillChange = ObservableObjectPublisher()
+  let engine: Engine
+  private var subscription: AnyCancellable?
+
+  @MainActor init(engine: Engine) {
+    self.engine = engine
+    subscription = Publishers.CombineLatest4(
+      engine.$status.removeDuplicates(), engine.$running.removeDuplicates(),
+      engine.$busy.removeDuplicates(), engine.$mode.removeDuplicates()
+    )
+    .combineLatest(engine.$profileName.removeDuplicates(), engine.$profileNames.removeDuplicates())
+    .dropFirst()
+    .sink { [weak self] _ in self?.objectWillChange.send() }
   }
 }
 
 struct Tray: View {
-  @ObservedObject var engine: Engine
-  @ObservedObject var system: SystemProxy
-  @Environment(\.openWindow) var openWindow
+  @State private var choosingPolicies = false
+  @State private var panelAnchor = NSView()
+  @StateObject private var menu: TrayMenuState
+  @ObservedObject private var system: SystemProxy
+  @ObservedObject private var enhanced: EnhancedModeController
+  @Environment(\.openWindow) private var openWindow
 
-  private static let trayGroupTypes: Set<String> = [
-    "select", "url-test", "fallback", "load-balance", "smart",
-  ]
-
-  private var trayGroups: [String] {
-    let configured = engine.profile.groups.compactMap { group -> String? in
-      guard let kind = group["type"] as? String, Self.trayGroupTypes.contains(kind) else {
-        return nil
-      }
-      return group["name"] as? String
-    }
-    return (engine.mode == "global" ? ["GLOBAL"] : []) + configured
+  init(engine: Engine, system: SystemProxy) {
+    _menu = StateObject(wrappedValue: TrayMenuState(engine: engine))
+    self.system = system
+    self.enhanced = engine.enhanced
   }
 
-  private func members(for name: String) -> [String] {
-    if name == "GLOBAL" {
-      return ["DIRECT", "REJECT"]
-        + engine.profile.policies.compactMap { $0["name"] as? String }
-        + engine.profile.groups.compactMap { $0["name"] as? String }
-    }
-    return engine.profile.groups.first { $0["name"] as? String == name }?["proxies"] as? [String]
-      ?? []
-  }
-
-  private func selectPolicy(_ group: String, _ policy: String) {
-    Task {
-      do { try await engine.select(group: group, policy: policy) } catch {
-        engine.error = error.localizedDescription
-      }
-    }
-  }
+  private var engine: Engine { menu.engine }
 
   var body: some View {
-    Text(engine.status)
-    Button {
-      setSystemProxy(!system.enabled, engine: engine, system: system)
-    } label: {
-      if system.enabled {
-        Label("Set as System Proxy", systemImage: "checkmark")
-      } else {
-        Text("Set as System Proxy")
-      }
-    }
-    .disabled(engine.busy)
-
-    Button {
-      setEnhancedMode(!engine.enhanced.active, engine: engine, controller: engine.enhanced)
-    } label: {
-      if engine.enhanced.active {
-        Label("Enhanced Mode", systemImage: "checkmark")
-      } else if engine.enhanced.awaitingApproval {
-        Text("Enhanced Mode (Awaiting Approval)")
-      } else {
-        Text("Enhanced Mode")
-      }
-    }
-    .disabled(
-      !engine.enhanced.available
-        || (engine.enhanced.busy && !engine.enhanced.awaitingApproval)
-        || engine.busy
-    )
-
-    Button(engine.running ? "Stop Proxy" : "Start Proxy") {
-      Task {
-        if engine.running {
-          do {
-            try system.set(false, port: engine.port)
-            engine.stop()
-          } catch { engine.error = error.localizedDescription }
-        } else {
-          await engine.start()
-        }
-      }
-    }.disabled(engine.busy)
-    Divider()
-    Menu("Outbound Mode") {
-      ForEach(["direct", "global", "rule"], id: \.self) { mode in
-        Button {
-          Task {
-            do { try await engine.setMode(mode) } catch {
-              engine.error = error.localizedDescription
-            }
+    VStack(spacing: 0) {
+      if choosingPolicies {
+        HStack(spacing: 8) {
+          Button { choosingPolicies = false } label: {
+            Image(systemName: "chevron.backward").frame(width: 24, height: 24).contentShape(Rectangle())
           }
-        } label: {
-          if engine.mode == mode {
-            Label(modeLabel(mode), systemImage: "checkmark")
+          .buttonStyle(.plain)
+          .accessibilityLabel("Back")
+          .help("Back to Open Surge menu")
+          .keyboardShortcut("[", modifiers: .command)
+          Text("Proxy Groups").font(.headline)
+          Spacer()
+        }
+        .padding(.horizontal, 10).padding(.vertical, 5)
+        Divider()
+        TrayPolicyPicker(engine: engine)
+      } else {
+        commands
+      }
+    }
+    .frame(width: choosingPolicies ? 490 : 304, height: choosingPolicies ? 416 : nil)
+    .background(TrayPanelAnchor(view: panelAnchor).frame(width: 0, height: 0))
+  }
+
+  private var commands: some View {
+    VStack(alignment: .leading, spacing: 1) {
+      Text(engine.status)
+        .font(.caption).foregroundStyle(.secondary).lineLimit(2)
+        .padding(.horizontal, 9).padding(.vertical, 5)
+      command("Set as System Proxy", "network", checked: system.enabled) {
+        closePanel()
+        setSystemProxy(!system.enabled, engine: engine, system: system)
+      }
+      .disabled(engine.busy)
+      command(enhanced.awaitingApproval ? "Enhanced Mode (Awaiting Approval)" : "Enhanced Mode",
+              "point.3.connected.trianglepath.dotted", checked: enhanced.active) {
+        closePanel()
+        setEnhancedMode(!enhanced.active, engine: engine, controller: enhanced)
+      }
+      .disabled(!enhanced.available || (enhanced.busy && !enhanced.awaitingApproval) || engine.busy)
+      command(engine.running ? "Stop Proxy" : "Start Proxy", engine.running ? "stop.circle" : "play.circle") {
+        closePanel()
+        Task {
+          if engine.running {
+            do {
+              try system.set(false, port: engine.port)
+              engine.stop()
+            } catch { engine.error = error.localizedDescription }
           } else {
-            Text(modeLabel(mode))
+            await engine.start()
           }
         }
       }
-    }.disabled(engine.busy)
-    Menu("Profile") {
-      ProfileMenu(engine: engine)
-      Divider()
-      Button("Modules…") { NSApp.activate(ignoringOtherApps: true); openWindow(id: "modules") }
-      Button("Manage Profiles…") {
-        NSApp.activate(ignoringOtherApps: true)
-        openWindow(id: "profiles")
-      }
-    }
-    ForEach(trayGroups, id: \.self) { name in
-      let group = engine.profile.groups.first { $0["name"] as? String == name }
-      let kind = name == "GLOBAL" ? "select" : (group?["type"] as? String ?? "select")
-      Menu(name) {
-        if kind != "select", engine.running, engine.automaticOverrides[name] != nil {
-          Button("Resume Automatic Selection") { selectPolicy(name, "") }
-          Divider()
-        }
-        ForEach(members(for: name), id: \.self) { member in
-          let pinned = kind != "select" && engine.automaticOverrides[name] == member
-          let title = pinned ? "\(member) (Pinned)" : member
+      .disabled(engine.busy)
+      Divider().padding(.vertical, 3)
+      Menu {
+        ForEach(["direct", "global", "rule"], id: \.self) { mode in
           Button {
-            selectPolicy(name, member)
-          } label: {
-            if engine.groupSelections[name] == member {
-              Label(title, systemImage: "checkmark")
-            } else {
-              Text(title)
+            closePanel()
+            Task {
+              do { try await engine.setMode(mode) } catch { engine.error = error.localizedDescription }
             }
+          } label: {
+            if engine.mode == mode { Label(modeLabel(mode), systemImage: "checkmark") }
+            else { Text(modeLabel(mode)) }
           }
         }
-      }.disabled(!engine.running || engine.busy)
+      } label: {
+        TrayCommandLabel(title: "Outbound Mode", icon: "arrow.triangle.branch", detail: modeLabel(engine.mode), hasChildren: true)
+      }
+      .menuStyle(.borderlessButton).menuIndicator(.hidden).disabled(engine.busy)
+      Menu {
+        ProfileMenu(engine: engine, didSelect: closePanel)
+        Divider()
+        Button("Modules…") { open("modules") }
+        Button("Manage Profiles…") { open("profiles") }
+      } label: {
+        TrayCommandLabel(title: "Profile", icon: "doc.text", detail: engine.profileName, hasChildren: true)
+      }
+      .menuStyle(.borderlessButton).menuIndicator(.hidden)
+      Button { choosingPolicies = true } label: {
+        TrayCommandLabel(title: "Proxy Groups", icon: "square.stack.3d.up", hasChildren: true)
+      }
+      Divider().padding(.vertical, 3)
+      command("Open Surge", "macwindow") { open("main") }
+      command("Scripts & Panels…", "curlybraces") { open("scripts") }
+      command("Dashboard", "gauge.with.dots.needle.67percent") { open("dashboard") }
+      Divider().padding(.vertical, 3)
+      command("Quit Open Surge", "power") { NSApp.terminate(nil) }
     }
-    Divider()
-    Button("Open Surge") {
-      NSApp.activate(ignoringOtherApps: true)
-      openWindow(id: "main")
+    .padding(8)
+    .buttonStyle(.plain)
+  }
+
+  private func command(_ title: String, _ icon: String, checked: Bool = false, action: @escaping () -> Void) -> some View {
+    Button(action: action) { TrayCommandLabel(title: title, icon: icon, checked: checked) }
+  }
+
+  private func closePanel() { panelAnchor.window?.close() }
+
+  private func open(_ id: String) {
+    closePanel()
+    NSApp.activate(ignoringOtherApps: true)
+    openWindow(id: id)
+  }
+}
+
+private struct TrayPanelAnchor: NSViewRepresentable {
+  let view: NSView
+  func makeNSView(context: Context) -> NSView { view }
+  func updateNSView(_ view: NSView, context: Context) {}
+}
+
+private struct TrayCommandLabel: View {
+  let title: String
+  let icon: String
+  var detail: String?
+  var checked = false
+  var hasChildren = false
+  @State private var hover = false
+  @Environment(\.isEnabled) private var enabled
+
+  var body: some View {
+    HStack(spacing: 8) {
+      Image(systemName: icon).frame(width: 17).foregroundStyle(.secondary)
+      Text(title).lineLimit(1)
+      Spacer(minLength: 4)
+      if let detail { Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+      if checked { Image(systemName: "checkmark").foregroundStyle(Color.accentColor) }
+      if hasChildren { Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.secondary) }
     }
-    Button("Scripts & Panels…") { NSApp.activate(ignoringOtherApps: true); openWindow(id: "scripts") }
-    Button("Dashboard") {
-      NSApp.activate(ignoringOtherApps: true)
-      openWindow(id: "dashboard")
-    }
-    Divider()
-    Button("Quit Open Surge") { NSApp.terminate(nil) }
+    .padding(.horizontal, 8).frame(height: 26)
+    .background(hover && enabled ? Color.primary.opacity(0.07) : .clear, in: RoundedRectangle(cornerRadius: 5))
+    .contentShape(Rectangle())
+    .onHover { hover = $0 }
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(title)
+    .accessibilityValue(checked ? "On" : detail ?? "")
   }
 }
 
@@ -452,8 +485,14 @@ struct MainView: View {
             }
           }
         }.frame(height: 23)
-        Text(page.rawValue).font(.system(size: 28, weight: .bold)).padding(.top, 11).padding(
-          .bottom, 13)
+        HStack {
+          Text(page.rawValue).font(.system(size: 28, weight: .bold))
+          if page == .policy {
+            Spacer()
+            PolicyHeaderActions(engine: engine, edit: { editing = true })
+          }
+        }
+        .padding(.top, 11).padding(.bottom, 13)
         if !engine.profileIncludes.isEmpty
           && [.policy, .rule, .rewrite, .decrypt, .more].contains(page)
         {
@@ -475,7 +514,7 @@ struct MainView: View {
           AIIntegration(engine: engine)
         case .overview: Overview(engine: engine, system: system, manageDevices: { page = .devices })
         case .devices: DeviceConnectivity(engine: engine, editProfile: { editing = true })
-        case .policy: Policies(engine: engine, edit: { editing = true })
+        case .policy: Policies(engine: engine)
         case .rule: Rules(engine: engine)
         case .process, .device: Clients(engine: engine, devices: page == .device)
         case .capture: CapturePage(engine: engine)

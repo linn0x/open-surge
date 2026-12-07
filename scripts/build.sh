@@ -74,6 +74,10 @@ swift scripts/Icon.swift "$stage/AppIcon.iconset"
 iconutil -c icns "$stage/AppIcon.iconset" -o "$app/Contents/Resources/AppIcon.icns"
 cp AppInfo.plist "$app/Contents/Info.plist"
 if [[ -n "${OPEN_SURGE_SIGN_IDENTITY:-}" ]]; then
+  swift build -c release --product OpenSurgeProxyHelper
+  mkdir -p "$app/Contents/Library/LaunchDaemons"
+  cp Extension/net.opensurge.mac.system-proxy-helper.plist "$app/Contents/Library/LaunchDaemons/"
+  cp "$(swift build -c release --show-bin-path)/OpenSurgeProxyHelper" "$app/Contents/MacOS/"
   swift build -c release --product OpenSurgeProxyExtension
   scripts/sign-enhanced.sh "$app" "$(swift build -c release --show-bin-path)"
 else

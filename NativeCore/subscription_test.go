@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -18,6 +19,71 @@ func convertedSubscription(t *testing.T, input string) subscriptionResult {
 		t.Fatal(err)
 	}
 	return result
+}
+
+func TestSubscriptionMihomoIPVersion(t *testing.T) {
+	for mihomo, surge := range map[string]string{"dual": "dual", "ipv4": "v4-only", "ipv6": "v6-only", "ipv4-prefer": "prefer-v4", "ipv6-prefer": "prefer-v6", "invalid": ""} {
+		t.Run(mihomo, func(t *testing.T) {
+			got := convertedSubscription(t, `proxies: [{type: hysteria2, server: edge.test, port: 443, password: fixture, ip-version: `+mihomo+`}]`)
+			if surge == "" {
+				if len(got.Lines) != 0 || len(got.Warnings) != 1 {
+					t.Fatalf("unexpected result for invalid ip-version: %+v", got)
+				}
+			} else if len(got.Lines) != 1 || len(got.Warnings) != 0 || !strings.Contains(got.Lines[0], ", ip-version="+surge) {
+				t.Fatalf("missing %s in %+v", surge, got)
+			}
+		})
+	}
+}
+
+func TestSubscriptionTCPFastOpen(t *testing.T) {
+	for _, tc := range []struct {
+		name, input string
+		enabled     bool
+	}{
+		{"clash", "proxies: [{type: ss, name: A, server: edge.test, port: 443, cipher: aes-128-gcm, password: test, tfo: true}]", true},
+		{"sing-box", `{"outbounds":[{"type":"shadowsocks","server":"edge.test","server_port":443,"method":"aes-128-gcm","password":"test","tcp_fast_open":true}]}`, true},
+		{"share-link", "ss://YWVzLTEyOC1nY206dGVzdA@edge.test:443?tfo=1", true},
+		{"quantumult-x", "shadowsocks=edge.test:443, method=aes-128-gcm, password=test, fast-open=true, tag=Test", true},
+		{"xray", `{"outbounds":[{"protocol":"shadowsocks","settings":{"servers":[{"address":"edge.test","port":443,"method":"aes-128-gcm","password":"test"}]},"streamSettings":{"sockopt":{"tcpFastOpen":256}}}]}`, true},
+		{"disabled", "http://edge.test:80?tfo=0", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := convertedSubscription(t, tc.input)
+			if len(got.Lines) != 1 || len(got.Warnings) != 0 || strings.Contains(got.Lines[0], "tfo=true") != tc.enabled {
+				t.Fatalf("unexpected TCP Fast Open conversion: %+v", got)
+			}
+		})
+	}
+	for _, link := range []string{"http://edge.test:80?tfo=invalid", "http://edge.test:80?tfo=1&tcp_fast_open=0"} {
+		got := convertedSubscription(t, link)
+		if len(got.Lines) != 0 || len(got.Warnings) != 1 {
+			t.Fatalf("expected one invalid node: %+v", got)
+		}
+	}
+}
+
+func TestVMessBase64ConnectionOptions(t *testing.T) {
+	for _, tc := range []struct {
+		options string
+		valid   bool
+	}{
+		{`"vmess-aead":false,"tfo":true`, true},
+		{`"aead":0,"tcp_fast_open":1`, true},
+		{`"aead":false,"vmess-aead":true`, false},
+		{`"tfo":true,"tcp_fast_open":false`, false},
+		{`"tfo":"invalid"`, false},
+	} {
+		raw := `{"add":"edge.test","port":80,"id":"00112233-4455-4677-8899-aabbccddeeff",` + tc.options + "}"
+		got := convertedSubscription(t, "vmess://"+base64.StdEncoding.EncodeToString([]byte(raw)))
+		if tc.valid {
+			if len(got.Lines) != 1 || len(got.Warnings) != 0 || !strings.Contains(got.Lines[0], "vmess-aead=false") || !strings.Contains(got.Lines[0], "tfo=true") {
+				t.Errorf("lost connection option %s: %+v", tc.options, got)
+			}
+		} else if len(got.Lines) != 0 || len(got.Warnings) != 1 {
+			t.Errorf("accepted invalid options %s: %+v", tc.options, got)
+		}
+	}
 }
 
 func TestSubscriptionJSONSurrogatePairs(t *testing.T) {

@@ -526,7 +526,7 @@ func (s *smartStore) probeMembers(sg *smartGroup, members []string) []string {
 	return order[:12]
 }
 
-func (c *CoreConfig) probeGroup(ctx context.Context, g GroupConfig, members []string, target string, sel map[string]string) map[string]time.Duration {
+func (c *CoreConfig) probeGroup(ctx context.Context, g GroupConfig, members []string, explicit probeOptions, sel map[string]string) map[string]time.Duration {
 	results := map[string]time.Duration{}
 	var mu sync.Mutex
 	var workers sync.WaitGroup
@@ -536,9 +536,8 @@ func (c *CoreConfig) probeGroup(ctx context.Context, g GroupConfig, members []st
 		go func() {
 			defer workers.Done()
 			for m := range jobs {
-				test, cancel := context.WithTimeout(ctx, 4*time.Second)
-				elapsed, err := c.probePolicy(test, m, target, sel)
-				cancel()
+				options := c.effectiveProbe(m, explicit, g)
+				elapsed, err := c.probePolicy(ctx, m, options, sel, false)
 				if err != nil {
 					elapsed = -1
 				}
@@ -596,7 +595,7 @@ func (c *CoreConfig) monitorSmart(ctx context.Context, g GroupConfig, selections
 			sel = selections()
 		}
 		members := c.smart.probeMembers(sg, g.Proxies)
-		c.probeGroup(ctx, g, members, g.URL, sel)
+		c.probeGroup(ctx, g, members, probeOptions{}, sel)
 		timer.Reset(5 * time.Minute)
 	}
 }

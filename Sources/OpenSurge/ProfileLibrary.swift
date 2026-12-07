@@ -241,19 +241,32 @@ struct ProfileLibrary: View {
 }
 
 struct ProfileMenu: View {
-  @ObservedObject var engine: Engine
-  @Environment(\.openWindow) private var openWindow
+  private let engine: Engine
+  private let names: [String]
+  private let active: String
+  private let busy: Bool
+  private let didSelect: () -> Void
+
+  init(engine: Engine, didSelect: @escaping () -> Void = {}) {
+    self.didSelect = didSelect
+    self.engine = engine
+    names = engine.profileNames
+    active = engine.profileName
+    busy = engine.busy
+  }
+
   var body: some View {
-    ForEach(engine.profileNames, id: \.self) { name in
+    ForEach(names, id: \.self) { name in
       Button {
+        didSelect()
         Task {
           do { try await engine.switchProfile(to: name) } catch {
             engine.error = error.localizedDescription
           }
         }
       } label: {
-        if engine.profileName == name { Label(name, systemImage: "checkmark") } else { Text(name) }
-      }.disabled(engine.busy)
+        if active == name { Label(name, systemImage: "checkmark") } else { Text(name) }
+      }.disabled(busy)
     }
   }
 }

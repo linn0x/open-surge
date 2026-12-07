@@ -784,7 +784,7 @@ func dnsExchangeResolver(exchange func(context.Context, []byte) ([]byte, error))
 }
 
 func (c *CoreConfig) lookup(ctx context.Context, host string) ([]netip.Addr, error) {
-	return c.lookupWithScope(ctx, host, c.resolvers, "default")
+	return c.lookupWithScope(ctx, host, c.resolvers, "default", "ip")
 }
 
 func (c *CoreConfig) lookupWith(ctx context.Context, host string, resolvers []*net.Resolver) ([]netip.Addr, error) {
@@ -792,10 +792,10 @@ func (c *CoreConfig) lookupWith(ctx context.Context, host string, resolvers []*n
 	if len(resolvers) > 0 && len(c.resolvers) > 0 && &resolvers[0] == &c.resolvers[0] {
 		scope = "default"
 	}
-	return c.lookupWithScope(ctx, host, resolvers, scope)
+	return c.lookupWithScope(ctx, host, resolvers, scope, "ip")
 }
 
-func (c *CoreConfig) lookupWithScope(ctx context.Context, host string, resolvers []*net.Resolver, scope string) ([]netip.Addr, error) {
+func (c *CoreConfig) lookupWithScope(ctx context.Context, host string, resolvers []*net.Resolver, scope, network string) ([]netip.Addr, error) {
 	if strings.HasSuffix(normalizedHost(host), ".opensurge-device") {
 		return nil, fmt.Errorf("self-managed device addresses resolve on the authenticated peer")
 	}
@@ -822,16 +822,16 @@ func (c *CoreConfig) lookupWithScope(ctx context.Context, host string, resolvers
 			if len(m.resolvers) > 0 {
 				if ctx.Value(dnsBootstrapMapping{suffix: m.suffix, wildcard: m.wildcard}) != nil {
 					if len(m.bootstrapResolvers) > 0 {
-						return c.resolveUpstreamsWithScope(ctx, host, m.bootstrapResolvers, "bootstrap-host:"+m.suffix)
+						return c.resolveUpstreamsWithScope(ctx, host, m.bootstrapResolvers, "bootstrap-host:"+m.suffix, network)
 					}
 					continue
 				}
-				return c.resolveUpstreamsWithScope(ctx, host, m.resolvers, "host:"+m.suffix)
+				return c.resolveUpstreamsWithScope(ctx, host, m.resolvers, "host:"+m.suffix, network)
 			}
 			return m.addrs, nil
 		}
 	}
-	return c.resolveUpstreamsWithScope(ctx, host, resolvers, scope)
+	return c.resolveUpstreamsWithScope(ctx, host, resolvers, scope, network)
 }
 
 func (c *CoreConfig) resolveUpstreams(ctx context.Context, host string, resolvers []*net.Resolver) ([]netip.Addr, error) {
@@ -839,12 +839,14 @@ func (c *CoreConfig) resolveUpstreams(ctx context.Context, host string, resolver
 	if len(resolvers) > 0 && len(c.resolvers) > 0 && &resolvers[0] == &c.resolvers[0] {
 		scope = "default"
 	}
-	return c.resolveUpstreamsWithScope(ctx, host, resolvers, scope)
+	return c.resolveUpstreamsWithScope(ctx, host, resolvers, scope, "ip")
 }
 
-func (c *CoreConfig) resolveUpstreamsWithScope(ctx context.Context, host string, resolvers []*net.Resolver, scope string) ([]netip.Addr, error) {
-	network := "ip"
+func (c *CoreConfig) resolveUpstreamsWithScope(ctx context.Context, host string, resolvers []*net.Resolver, scope, network string) ([]netip.Addr, error) {
 	if c.IPv6 != nil && !*c.IPv6 {
+		if network == "ip6" {
+			return nil, fmt.Errorf("IPv6 DNS is disabled for %s", host)
+		}
 		network = "ip4"
 	}
 	norm := normalizedHost(host)
@@ -878,9 +880,7 @@ func (c *CoreConfig) queryUpstreams(ctx context.Context, host, network string, r
 	for _, r := range resolvers {
 		go func(resolver *net.Resolver) {
 			ips, err := resolver.LookupNetIP(ctx, network, host)
-			for i, ip := range ips {
-				ips[i] = ip.Unmap()
-			}
+			ips = c.physicalDNSAnswers(host, ips)
 			out <- result{ips, err}
 		}(r)
 	}

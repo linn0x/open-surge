@@ -10,7 +10,6 @@ import (
 	"net.opensurge/core/internal/splitroute"
 	"os"
 	"syscall"
-	"time"
 )
 
 func scopedSplitCarrier(iface *net.Interface) splitCarrier {
@@ -19,7 +18,14 @@ func scopedSplitCarrier(iface *net.Interface) splitCarrier {
 		if err != nil || current.Index != iface.Index {
 			return nil, errors.New("selected egress interface is no longer available")
 		}
-		d := net.Dialer{Timeout: 8 * time.Second, Control: func(_, _ string, c syscall.RawConn) error {
+		if network == "tcp" && ctx.Value(fastOpenKey{}) == true {
+			// connectx binds to the same physical interface as IP_BOUND_IF.
+			conn, err := prepareFastOpen(ctx, address, iface.Index)
+			if conn != nil || err != nil {
+				return conn, err
+			}
+		}
+		d := net.Dialer{Timeout: carrierDialTimeout(ctx), Control: func(_, _ string, c syscall.RawConn) error {
 			var option error
 			if err := c.Control(func(fd uintptr) { option = unix.SetsockoptInt(int(fd), unix.IPPROTO_IP, unix.IP_BOUND_IF, iface.Index) }); err != nil {
 				return err

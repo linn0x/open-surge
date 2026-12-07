@@ -9,6 +9,7 @@ import (
 	"log"
 	"maps"
 	"net"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"slices"
@@ -28,6 +29,7 @@ type ruleCounter struct {
 }
 
 type Runtime struct {
+	virtualDNS        *virtualDNSPool
 	up, down          int64
 	next              atomic.Uint64
 	counter           atomic.Pointer[ruleCounter]
@@ -81,6 +83,8 @@ func newRuntime(cfg *CoreConfig, stateDir string) (*Runtime, error) {
 	hits := make([]uint64, len(cfg.Rules))
 	rt := &Runtime{scriptSlots: make(chan struct{}, 2), config: cfg, configRevision: 1, mode: cfg.Mode, selections: map[string]string{},
 		active: make(map[string]*flow), ruleHits: hits, stateDir: stateDir}
+	rt.virtualDNS = newVirtualDNSPool(stateDir)
+	cfg.virtualDNS = rt.virtualDNS
 	rt.counter.Store(&ruleCounter{cfg: cfg, hits: hits})
 	if stateDir != "" {
 		data, err := os.ReadFile(filepath.Join(stateDir, "selections.json"))
@@ -217,6 +221,15 @@ func (r *Runtime) snapshot() (*CoreConfig, string, map[string]string) {
 	}
 	return r.config, r.mode, sel
 }
+
+func (r *Runtime) needsRouteSNI() bool {
+	if r == nil {
+		return false
+	}
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return !r.closed && r.mode == "rule" && r.config.published.Load().needsSNI
+}
 func (r *Runtime) reload(cfg *CoreConfig) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -235,6 +248,7 @@ func (r *Runtime) reload(cfg *CoreConfig) error {
 	r.config.h2Sessions.retire()
 	r.config.snellSessions.retire()
 	r.config.advancedSessions.retire()
+	cfg.virtualDNS = r.virtualDNS
 	cfg.smart = r.config.smart
 	cfg.automatic.Store(r.config.choices().forConfig(cfg))
 	r.config.scriptHost.Load().cancel()
@@ -272,6 +286,7 @@ func (r *Runtime) Close() {
 	for _, conn := range all {
 		conn.Close()
 	}
+	r.virtualDNS.close()
 	r.pending.Wait()
 	r.scriptTasks.Wait()
 	if err := r.config.smart.flush(); err != nil {
@@ -353,6 +368,18 @@ func (r *Runtime) planDial(ctx context.Context, network, address, source string)
 		proc = localProcess(network, src, srcPort, inPort)
 	}
 	input := RouteInput{Host: host, Port: port, Network: network, SourceIP: src, SourcePort: srcPort, Process: proc, SigningID: signingID, Protocol: routeProtocol(ctx), InPort: inPort}
+	input.Hostname, input.SNI = routeHostname(ctx), routeSNI(ctx)
+	if alias, err := netip.ParseAddr(host); err == nil && isVirtualIP(alias) {
+		target, found := r.virtualDNS.restore(alias)
+		_, enhanced := ctx.Value(enhancedFlowKey{}).(*enhancedFlowIdentity)
+		if found && enhanced {
+			host = target.ip.String()
+			address = net.JoinHostPort(host, portText)
+			input.Host, input.Hostname = host, target.name
+		} else if found || r.virtualDNS.reserved(alias) {
+			return nil, fmt.Errorf("unavailable enhanced DNS address %s", alias)
+		}
+	}
 	decision, err := cfg.forwardDecision(ctx, input, forward, mode, sel)
 	if err != nil {
 		return nil, err
@@ -373,13 +400,13 @@ func (r *Runtime) planDial(ctx context.Context, network, address, source string)
 	}
 	kind, _ := ctx.Value(inboundKey{}).(string)
 	f := &flow{runtime: r, id: strconv.FormatUint(r.next.Add(1), 10), started: time.Now(), decision: decision,
-		metadata: flowMetadata{network: network, host: host, destinationPort: portText, sourceIP: src,
+		metadata: flowMetadata{network: network, host: input.policyHost(), sni: input.SNI, destinationPort: portText, sourceIP: src,
 			sourcePort: srcPortText, inboundPort: inPort, process: proc, signingID: signingID, inbound: kind}}
 	if net.ParseIP(host) != nil {
 		f.metadata.destinationIP = host
 	}
 	prepared = true
-	return &dialPlan{ctx: ctx, done: done, cfg: cfg, sel: sel, network: network, address: address, source: source, host: host, decision: decision, flow: f}, nil
+	return &dialPlan{ctx: ctx, done: done, cfg: cfg, sel: sel, network: network, address: address, source: source, host: input.policyHost(), decision: decision, flow: f}, nil
 }
 
 func (p *dialPlan) fresh() (net.Conn, error) {
@@ -485,9 +512,9 @@ func (f *flow) CloseWrite() error {
 }
 
 type flowMetadata struct {
-	network, host, destinationPort, destinationIP     string
-	sourceIP, sourcePort, process, signingID, inbound string
-	inboundPort                                       int
+	network, host, sni, destinationPort, destinationIP string
+	sourceIP, sourcePort, process, signingID, inbound  string
+	inboundPort                                        int
 }
 
 type flowRecord struct {
@@ -515,6 +542,9 @@ func (entry flowRecord) object() object {
 	}
 	if m.destinationIP != "" {
 		metadata["destinationIP"] = m.destinationIP
+	}
+	if m.sni != "" {
+		metadata["sni"] = m.sni
 	}
 	o := object{"id": entry.id, "start": entry.started.UTC().Format(time.RFC3339Nano), "metadata": metadata,
 		"rule": entry.rule, "rulePayload": entry.payload, "chains": entry.chain, "upload": entry.up, "download": entry.down, "status": entry.status}

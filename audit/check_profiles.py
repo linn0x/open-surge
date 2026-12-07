@@ -15,6 +15,18 @@ SMART_END = "\n[Rule]\nFINAL,Test\n"
 
 # Name, main profile, optional rules.dconf, exit status, diagnostic fragments.
 CASES = [
+    ("ss-fast-open", "[Proxy]\nTest = ss, example.test, 443, encrypt-method=aes-128-gcm, "
+     "password=sample, tfo=true\n" + FINAL, None, 0, ("OK",)),
+    ("vmess-handshakes", "[Proxy]\nModern = vmess, example.test, 443, "
+     "username=00112233-4455-4677-8899-aabbccddeeff, vmess-aead=true\n"
+     "Legacy = vmess, example.test, 80, username=00112233-4455-4677-8899-aabbccddeeff, "
+     "vmess-aead=false\n" + FINAL, None, 0, ("OK",)),
+    ("hysteria-hopping", "[Proxy]\nTest = hysteria2, example.test, 443, password=sample, "
+     "port-hopping-interval=30, port-hopping=500;5000-6000\n" + FINAL, None, 0, ("OK",)),
+    ("hysteria-interval-only", "[Proxy]\nTest = hysteria2, example.test, 443, password=sample, "
+     "port-hopping-interval=30\n" + FINAL, None, 0, ("OK",)),
+    ("proxy-test-and-address-family", "[Proxy]\nTest = http, example.test, 80, ip-version=v4-only, "
+     "test-timeout=2.5, test-url=http://example.test/check\n" + FINAL, None, 0, ("OK",)),
     ("script-jsc", "[Script]\nName=type=generic,engine=jsc,script-path=rules.dconf\n" + FINAL, "$done({})", 0, ("OK",)),
     ("script-webview", "[Script]\nName=type=generic,engine=webview,script-path=rules.dconf\n" + FINAL, "$done({})", 0, ("OK",)),
     ("script-invalid-engine", "[Script]\nName=type=generic,engine=other,script-path=rules.dconf\n" + FINAL, "$done({})", 1, ("engine",)),

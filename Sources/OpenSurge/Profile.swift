@@ -90,6 +90,8 @@ struct Profile {
     }
   }
   var dns: [String] = []
+  var alwaysRealIP: [String] = []
+  var resourceDNSHosts = Set<String>()
   var encryptedDNS: [String] = []
   var encryptedDNSSkipVerify = false
   var ipv6 = true
@@ -97,6 +99,33 @@ struct Profile {
   var httpAPI: LoopbackAPI?
   var warnings: [String] = []
   var skipProxy: [String] = []
+  var testTimeout: TimeInterval = 0
+  static func validTestTimeout(_ raw: String) -> TimeInterval? {
+    guard let seconds = TimeInterval(raw), seconds >= 0, seconds <= Double(Int64.max / 1_000_000_000) else { return nil }
+    return seconds
+  }
+  // The core probes up to six group members concurrently. Allow the local
+  // control request to finish after the last batch reports its results.
+  static func probeRequestBudget(members: [String], policies: [[String: Any]], global: TimeInterval,
+                                 explicit: TimeInterval = 0, group: Bool) -> TimeInterval {
+    let fallback = global > 0 ? global : (group ? 4.0 : 5.0)
+    let names = Set(members)
+    var longest = TimeInterval.zero
+    var configured = 0
+    if explicit > 0 {
+      longest = explicit
+    } else {
+      for node in policies {
+        if let name = node["name"] as? String, names.contains(name),
+           let seconds = node["test-timeout"] as? Double, seconds > 0 {
+          configured += 1
+          longest = max(longest, seconds)
+        }
+      }
+      if configured < names.count || names.isEmpty { longest = max(longest, fallback) }
+    }
+    return 3 + longest * Double(max(1, (members.count + 5) / 6))
+  }
   var proxyTestURL = "http://www.gstatic.com/generate_204"
   var internetTestURL = "http://www.gstatic.com/generate_204"
   var mitmSkipServerCertVerify = false
@@ -238,6 +267,7 @@ struct Profile {
         for flag in parts.dropFirst(count) {
           switch flag {
           case "requires-resolve" where type == "SCRIPT",
+               "extended-matching" where ["DOMAIN", "DOMAIN-SUFFIX", "DOMAIN-KEYWORD", "DOMAIN-WILDCARD", "RULE-SET", "DOMAIN-SET"].contains(type),
                "dns-failed" where final,
                "no-resolve" where ["IP-CIDR", "IP-CIDR6", "GEOIP", "IP-ASN", "RULE-SET", "DOMAIN-SET"].contains(type):
             engineParts.append(flag)
@@ -301,12 +331,18 @@ struct Profile {
           guard let flag = Bool(value.lowercased()) else { throw fail("Expected true or false for " + key) }
           disableGeoIPUpdates = flag
         case "dns-server": dns = values
+        case "always-real-ip":
+          alwaysRealIP = values.map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "\"")) }
+            .filter { !$0.isEmpty }
         case "encrypted-dns-server", "doh-server": encryptedDNS = values
         case "skip-proxy":
           skipProxy = values.map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "\"")) }
             .filter { !$0.isEmpty }
         case "proxy-test-url":
           proxyTestURL = value.trimmingCharacters(in: CharacterSet(charactersIn: "\""))
+        case "test-timeout":
+          guard let seconds = Self.validTestTimeout(value) else { throw fail("Invalid test-timeout.") }
+          testTimeout = seconds
         case "internet-test-url":
           internetTestURL = value.trimmingCharacters(in: CharacterSet(charactersIn: "\""))
         case "ipv6", "encrypted-dns-skip-cert-verification", "doh-skip-cert-verification":
@@ -334,8 +370,8 @@ struct Profile {
             throw fail("Unknown log level.")
           }
           level = mapped
-        case "test-timeout", "exclude-simple-hostnames", "read-etc-hosts", "allow-wifi-access",
-          "always-real-ip", "hijack-dns", "show-error-page-for-reject",
+        case "exclude-simple-hostnames", "read-etc-hosts", "allow-wifi-access",
+          "hijack-dns", "show-error-page-for-reject",
           "udp-policy-not-supported-behaviour", "ipv6-vif", "http-listen", "socks5-listen",
           "wifi-assist", "all-hybrid", "tls-provider", "compatibility-mode",
           "allow-hotspot-access", "enhanced-mode-by-rule", "include-all-networks",
@@ -438,7 +474,6 @@ struct Profile {
         var group: [String: Any] = ["name": key, "type": groupType]
         var spec = PolicyGroupSpec(index: groups.count, name: key, line: i + 1, explicitMembers: [])
         if groupType != "select" {
-          group["url"] = "http://www.gstatic.com/generate_204"
           group["interval"] = 600
         }
         for entry in values.dropFirst() {
@@ -517,6 +552,9 @@ struct Profile {
     }
     if let line = snellServerLine, inboundSnell["port"] == nil || inboundSnell["psk"] == nil {
       throw ProfileLineError(line: line, reason: "Snell Server requires port and psk.")
+    }
+    for i in groups.indices where groups[i]["type"] as? String != "select" && groups[i]["url"] == nil {
+      groups[i]["url"] = proxyTestURL
     }
     for i in policies.indices {
       if let name = policies[i].removeValue(forKey: "private-key") as? String {
@@ -637,17 +675,22 @@ struct Profile {
     }.map { $0.trimmingCharacters(in: .whitespaces) }
   }
 
-  func config(port: Int, controller: Int, secret: String, mode: String, profileDirectory: URL? = nil) throws -> Data {
+  func config(port: Int, controller: Int, secret: String, mode: String, profileDirectory: URL? = nil,
+              resourceURLs: [URL] = []) throws -> Data {
     var config: [String: Any] = [
       "mixed-port": port, "allow-lan": false, "bind-address": "127.0.0.1",
       "mode": mode, "secret": secret,
       "log-level": level, "ipv6": ipv6, "find-process-mode": "always", "hosts": hosts,
-      "proxies": policies, "proxy-groups": groups,
+      "proxies": policies, "proxy-groups": groups, "proxy-test-url": proxyTestURL, "test-timeout": testTimeout,
       "dhcp": dhcpLeaseTimes, "rule-sets": inlineRuleSets, "port-forwarding": portForwards, "rule-scripts": ruleScripts,
       "rules": rules.filter(\.enabled).map(\.engineRule),
       "profile": ["store-selected": true],
     ]
     if !inboundSnell.isEmpty { config["snell-server"] = inboundSnell }
+    if !alwaysRealIP.isEmpty { config["always-real-ip"] = alwaysRealIP }
+    let resourceHosts = resourceDNSHosts.union(resourceURLs.compactMap(\.host))
+      .union([geoIPSource?.host ?? "download.db-ip.com"])
+    config["resource-dns-hosts"] = resourceHosts.sorted()
     if controller > 0 { config["external-controller"] = "127.0.0.1:\(controller)" }
     config["open-surge-devices"] = managedDevices
     if !deviceServer.isEmpty { config["open-surge-device-server"] = deviceServer }

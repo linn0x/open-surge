@@ -25,6 +25,12 @@ public struct EnhancedFlowAuthentication: Sendable {
     identity = frame
   }
 
+  init(dnsKey: Data) throws {
+    guard dnsKey.count == 32 else { throw FlowError("Invalid DNS session key.") }
+    key = SymmetricKey(data: dnsKey)
+    identity = Data([1, 0, 0, 0, 0])
+  }
+
   static func executablePath(for data: Data?) -> String? {
     guard let data, data.count == MemoryLayout<audit_token_t>.size else { return nil }
     var token = data.withUnsafeBytes { $0.loadUnaligned(as: audit_token_t.self) }

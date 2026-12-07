@@ -87,11 +87,12 @@ func (Darwin) Open(ctx context.Context, p Plan) (Tunnel, error) {
 	}
 	// Reserve a fresh /32 outside local subnets and any more-specific existing route.
 	for i := 0; i < 32; i++ {
-		var n [3]byte
+		// The adjacent 198.19.0.0/16 is reserved for Enhanced Mode DNS answers.
+		var n [2]byte
 		if _, err = rand.Read(n[:]); err != nil {
 			return t, err
 		}
-		ip := netip.AddrFrom4([4]byte{198, 18 + n[0]%2, n[1], n[2]})
+		ip := netip.AddrFrom4([4]byte{198, 18, n[0], n[1]})
 		free := !p.Includes(ip)
 		for _, s := range subnets {
 			if s.Contains(ip) {
@@ -113,7 +114,7 @@ func (Darwin) Open(ctx context.Context, p Plan) (Tunnel, error) {
 		break
 	}
 	if !t.Local.IsValid() {
-		return t, errors.New("no free tunnel address within 198.18.0.0/15")
+		return t, errors.New("no free tunnel address within 198.18.0.0/16")
 	}
 	fd, err := unix.Socket(unix.AF_SYSTEM, unix.SOCK_DGRAM, 2)
 	if err != nil {

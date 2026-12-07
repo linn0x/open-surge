@@ -252,7 +252,7 @@ func serveMixedProxy(ctx context.Context, listener net.Listener, dial routeDial,
 			}
 			if first == 5 {
 				defer client.Close()
-				handleSOCKS(ctx, client, dial, flowToken)
+				handleSOCKS(ctx, client, dial, flowToken, rt)
 				return
 			}
 			_ = client.SetReadDeadline(time.Time{})
@@ -328,6 +328,11 @@ func relay(ctx context.Context, client net.Conn, input io.Reader, upstream net.C
 			_ = upstream.Close()
 		}
 	}()
+	if pending, ok := upstream.(interface{ waitForFastOpenWrite() }); ok {
+		// A sidecar sends its proxy greeting through the upload goroutine.
+		// Reading a Darwin preconnect socket first would send a data-less SYN.
+		pending.waitForFastOpenWrite()
+	}
 	buf := relayCopyPool.Get()
 	_, err := io.CopyBuffer(client, upstream, buf)
 	relayCopyPool.Put(buf)
@@ -435,7 +440,7 @@ func socksError(err error) byte {
 	}
 }
 
-func handleSOCKS(ctx context.Context, client *clientConn, dial routeDial, flowToken []byte) {
+func handleSOCKS(ctx context.Context, client *clientConn, dial routeDial, flowToken []byte, rt *Runtime) {
 	var buf [255]byte
 	if _, err := io.ReadFull(client, buf[:2]); err != nil || buf[0] != 5 {
 		return
@@ -450,7 +455,7 @@ func handleSOCKS(ctx context.Context, client *clientConn, dial routeDial, flowTo
 			method = 0
 			break
 		}
-		if m == enhancedSOCKSMethod && len(flowToken) > 0 &&
+		if (m == enhancedDNSMethod && rt != nil || m == enhancedHostnameMethod || (m == enhancedSOCKSMethod && method != enhancedHostnameMethod)) && len(flowToken) > 0 &&
 			loopbackEndpoint(client.LocalAddr()) && loopbackEndpoint(client.RemoteAddr()) {
 			method = m
 		}
@@ -458,9 +463,14 @@ func handleSOCKS(ctx context.Context, client *clientConn, dial routeDial, flowTo
 	if _, err := client.Write([]byte{5, method}); err != nil || method == 255 {
 		return
 	}
+	if method == enhancedDNSMethod {
+		rt.serveDNSRewrites(client, flowToken)
+		return
+	}
 	inbound := "SOCKS5"
-	if method == enhancedSOCKSMethod {
-		original, err := authenticateEnhancedFlow(client, flowToken)
+	var hostname string
+	if method == enhancedSOCKSMethod || method == enhancedHostnameMethod {
+		original, err := authenticateEnhancedFlow(client, flowToken, method)
 		if err != nil {
 			_, _ = client.Write([]byte{1, 1})
 			return
@@ -469,6 +479,7 @@ func handleSOCKS(ctx context.Context, client *clientConn, dial routeDial, flowTo
 			return
 		}
 		ctx = context.WithValue(ctx, enhancedFlowKey{}, original)
+		hostname = original.hostname
 		inbound = "Enhanced Mode"
 	}
 	ctx = context.WithValue(ctx, inboundKey{}, inbound)
@@ -483,23 +494,56 @@ func handleSOCKS(ctx context.Context, client *clientConn, dial routeDial, flowTo
 	}
 	_ = client.SetDeadline(time.Time{})
 	switch command {
+	case enhancedDNSLease:
+		if rt == nil || method != enhancedHostnameMethod || typ != 1 || dest.host != "0.0.0.0" || dest.port != 0 || !rt.virtualDNS.acquireLease() {
+			_ = socksReply(client, 7, nil)
+			return
+		}
+		defer rt.virtualDNS.releaseLease()
+		if socksReply(client, 0, nil) == nil {
+			var one [1]byte
+			_, _ = client.Read(one[:])
+		}
 	case 1:
 		if dest.port == 0 {
 			_ = socksReply(client, 1, nil)
 			return
 		}
+		var input io.Reader = client
+		acknowledged := false
+		if method == enhancedHostnameMethod {
+			if hostname != "" && (typ == 1 || typ == 4) {
+				ctx = withRouteHostname(ctx, hostname)
+			}
+			if dest.port == 443 && rt.needsRouteSNI() {
+				// The provider opens the NE flow after CONNECT. Let the app
+				// send its hello before choosing an upstream. Any subsequent
+				// dial failure closes the tunnel, without injecting SOCKS bytes.
+				if socksReply(client, 0, nil) != nil {
+					return
+				}
+				acknowledged = true
+				var sni string
+				sni, input = inspectEnhancedHello(client)
+				if sni != "" {
+					ctx = withRouteSNI(ctx, sni)
+				}
+			}
+		}
 		dialCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
 		up, err := dial(withRouteProtocol(dialCtx, "TCP"), "tcp", dest.String(), client.RemoteAddr().String())
 		cancel()
 		if err != nil {
-			_ = socksReply(client, socksError(err), nil)
+			if !acknowledged {
+				_ = socksReply(client, socksError(err), nil)
+			}
 			return
 		}
 		defer up.Close()
-		if socksReply(client, 0, up.LocalAddr()) != nil {
+		if !acknowledged && socksReply(client, 0, up.LocalAddr()) != nil {
 			return
 		}
-		relay(ctx, client, client, up)
+		relay(ctx, client, input, up)
 	case 3:
 		serveUDPAssociation(ctx, client, dest, dial)
 	default:

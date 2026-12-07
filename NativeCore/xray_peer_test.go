@@ -295,6 +295,7 @@ func TestXrayPeerInterop(t *testing.T) {
 			proxy := map[string]any{"name": "peer", "type": tc.kind, "server": "127.0.0.1", "port": port, "uuid": id, "udp": true}
 			if tc.kind == "vmess" {
 				proxy["server"] = "xray-peer.interop.test"
+				proxy["ip-version"] = "v4-only"
 			}
 			if tc.kind == "trojan" {
 				client = map[string]any{"password": id}
@@ -344,7 +345,7 @@ func TestXrayPeerInterop(t *testing.T) {
 			profile := func() map[string]any {
 				return map[string]any{
 					"proxies": []any{proxy}, "rules": []string{"MATCH,peer"},
-					"hosts": map[string]string{"xray-peer.interop.test": "127.0.0.1"},
+					"hosts": map[string]string{"xray-peer.interop.test": "::1,127.0.0.1"},
 				}
 			}
 			config := func() *CoreConfig { return routingFixture(t, profile()) }

@@ -33,6 +33,10 @@ IMPLEMENTATION = {
                             "Sources/FlowTransport/SOCKSFlow.swift", "NativeCore/main.go", "NativeCore/enhanced_flow.go",
                             "NativeCore/transport.go", "NativeCore/udp.go", "NativeCore/runtime.go", "NativeCore/routing.go"),
     "EnhancedFlow": ("Sources/OpenSurge/EnhancedMode.swift", "Sources/OpenSurgeProxyExtension/main.swift", "Sources/FlowTransport/FlowCloseState.swift", "Sources/FlowTransport/SOCKSFlow.swift"),
+    "EnhancedDNS": ("NativeCore/virtual_dns_pool.go", "NativeCore/virtual_dns.go", "NativeCore/virtual_dns_wire.go",
+                    "NativeCore/runtime.go", "NativeCore/transport.go", "Sources/OpenSurge/EnhancedDNS.swift",
+                    "Sources/OpenSurgeProxyExtension/main.swift", "Sources/OpenSurgeProxyExtension/DNSProxyProvider.swift",
+                    "Sources/FlowTransport/SOCKSFlow.swift"),
     "SmartAffinity": ("NativeCore/smart.go","NativeCore/smart_loss_darwin.go","NativeCore/automatic_choices.go","NativeCore/routing.go","NativeCore/runtime.go"),
     "ModuleOverlay": ("Sources/OpenSurge/Modules.swift","Sources/OpenSurge/Engine.swift","Sources/OpenSurge/ProfileSource.swift","Sources/OpenSurge/ModuleControl.swift","NativeCore/module_bridge.go"),
     "ScriptJobs": ("NativeCore/script_jobs.go", "NativeCore/script_vm.go", "NativeCore/script_resources.go", "NativeCore/script_api.go", "NativeCore/runtime.go"),
@@ -117,6 +121,9 @@ def main():
          r'/\ flow[i] = "closing"', 'FinalRecords'),
     ]
     controls = [("CoreLifecycle", m) for m in controls] + [
+        ("EnhancedDNS", (r"useFake == live /\ eligible", "useFake == eligible", "LeaseBeforeAnswer")),
+        ("EnhancedDNS", ("reserved' = reserved /\\ UNCHANGED", "reserved' = {} /\\ UNCHANGED", "CachedNameUnambiguous")),
+        ("EnhancedDNS", ('routed |-> table[s]', 'routed |-> IF table[s] = Empty THEN "virtual" ELSE table[s]', "KnownNameAtDial")),
         ("RemoteIncludeSnapshot", ("IF cache[t] = 0 THEN body ELSE cache[t]", "body", "FirstSnapshot")),
         ("RemoteIncludeSnapshot", ("THEN Target(r) ELSE r", "THEN Target(r) ELSE IF r = 2 THEN 1 ELSE r", "FirstSnapshot")),
         ("HTTPOriginLease", ('Poolable == policy = "DIRECT"', 'Poolable == TRUE', "RouteRespected")),

@@ -63,9 +63,17 @@ func enhancedRuntimeFixture(t *testing.T) (*Runtime, net.Addr) {
 }
 
 func greetEnhancedFlow(t *testing.T, conn net.Conn, path, id string, valid bool) []byte {
+	return greetEnhancedMethod(t, conn, path, id, "", valid, enhancedSOCKSMethod)
+}
+
+func greetEnhancedMethod(t *testing.T, conn net.Conn, path, id, hostname string, valid bool, method byte) []byte {
 	t.Helper()
-	mustWrite(t, conn, []byte{5, 1, enhancedSOCKSMethod})
-	if !bytes.Equal(exact(t, conn, 2), []byte{5, enhancedSOCKSMethod}) {
+	greeting := []byte{5, 1, enhancedSOCKSMethod}
+	if method == enhancedHostnameMethod {
+		greeting = []byte{5, 2, enhancedHostnameMethod, enhancedSOCKSMethod}
+	}
+	mustWrite(t, conn, greeting)
+	if !bytes.Equal(exact(t, conn, 2), []byte{5, method}) {
 		t.Fatal("enhanced method not selected")
 	}
 	client := make([]byte, 32)
@@ -79,6 +87,10 @@ func greetEnhancedFlow(t *testing.T, conn net.Conn, path, id string, valid bool)
 	body := binary.BigEndian.AppendUint16([]byte{1}, uint16(len(path)))
 	body = binary.BigEndian.AppendUint16(body, uint16(len(id)))
 	body = append(append(body, path...), id...)
+	if method == enhancedHostnameMethod {
+		body[0] = 2
+		body = append(append(body, byte(len(hostname))), hostname...)
+	}
 	if !valid {
 		key = []byte("different-session")
 	}

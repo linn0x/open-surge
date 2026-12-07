@@ -12,6 +12,9 @@ import SystemExtensions
   @Published private(set) var awaitingApproval = false
   @Published private(set) var status = "Developer-signed extension required"
   let available: Bool
+  let dns: EnhancedDNSController
+  @Published private(set) var dnsLeaseReady = false
+  private var leaseProbe: Task<Void, Never>?
   private var manager: NETransparentProxyManager?
   private var observer: NSObjectProtocol?
   private var activeObserver: NSObjectProtocol?
@@ -35,16 +38,19 @@ import SystemExtensions
   override init() {
     let path = Bundle.main.bundleURL.appendingPathComponent(
       "Contents/Library/SystemExtensions/" + Self.providerID + ".systemextension")
+    var hasDNS = false
     if let task = SecTaskCreateFromSelf(nil) {
       let entitlement =
         SecTaskCopyValueForEntitlement(
           task, "com.apple.developer.networking.networkextension" as CFString, nil) as? [String]
+      hasDNS = entitlement?.contains("dns-proxy-systemextension") == true
       available =
         entitlement?.contains("app-proxy-provider-systemextension") == true
         && FileManager.default.fileExists(atPath: path.path)
     } else {
       available = false
     }
+    dns = EnhancedDNSController(available: available && hasDNS)
     super.init()
     if available {
       status = "Disabled"
@@ -97,6 +103,13 @@ import SystemExtensions
   private func readStatus() {
     let value = manager?.connection.status
     active = value == .connected
+    if active, let session = manager?.connection as? NETunnelProviderSession {
+      refreshLease(session)
+    } else {
+      leaseProbe?.cancel()
+      leaseProbe = nil
+      dnsLeaseReady = false
+    }
     if active { awaitingApproval = false }
     switch value {
     case .connected: status = "Enabled"
@@ -106,6 +119,22 @@ import SystemExtensions
       status = awaitingApproval ? "Awaiting macOS approval" : "Disabled"
     }
   }
+  private func refreshLease(_ session: NETunnelProviderSession) {
+    leaseProbe?.cancel()
+    leaseProbe = Task { [weak self, weak session] in
+      for interval in [0, 250, 750, 2000] {
+        if interval > 0 { try? await Task.sleep(for: .milliseconds(interval)) }
+        guard !Task.isCancelled, let self, let session, self.active, self.manager?.connection === session else { return }
+        try? session.sendProviderMessage(Data("virtual-dns".utf8)) { [weak self, weak session] response in
+          Task { @MainActor in
+            guard let self, let session, self.active, self.manager?.connection === session else { return }
+            self.dnsLeaseReady = response == Data([1])
+          }
+        }
+      }
+    }
+  }
+
   func enable(port: Int, flowToken: String) async throws {
     guard available else { return }
     let wasAwaitingApproval = awaitingApproval
@@ -143,7 +172,7 @@ import SystemExtensions
       let config = NETunnelProviderProtocol()
       config.providerBundleIdentifier = Self.providerID
       config.serverAddress = "127.0.0.1"
-      config.providerConfiguration = ["proxyPort": port]
+      config.providerConfiguration = ["proxyPort": port, "virtualDNS": true]
       value.protocolConfiguration = config
       value.localizedDescription = "Open Surge Enhanced Mode"
       value.isEnabled = true
@@ -152,6 +181,7 @@ import SystemExtensions
       guard self.generation == generation else { throw CancellationError() }
       observe(value)
       try value.connection.startVPNTunnel(options: ["enhancedFlowToken": flowToken as NSString])
+      dns.renew(port: port, token: flowToken)
       readStatus()
     } catch {
       if self.generation == generation, !(error is CancellationError) {
@@ -169,6 +199,8 @@ import SystemExtensions
       activation = nil
     }
     busy = false
+    // Keep the user's DNS provider selection. The transparent provider closes
+    // its lease on disconnect, and the DNS provider forwards original answers.
     manager?.connection.stopVPNTunnel()
     if available {
       readStatus()
@@ -302,10 +334,7 @@ struct EnhancedModeCard: View {
             !controller.available || (controller.busy && !controller.awaitingApproval)
               || engine.busy)
         }
-        Text(
-          "Route TCP and UDP from Mac apps through the local proxy."
-        ).font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(
-          horizontal: false, vertical: true)
+        EnhancedDNSRow(engine: engine, controller: controller, dns: controller.dns)
         Spacer(minLength: 0)
         HStack(spacing: 6) {
           OverviewStatusRow(text: statusText, dotColor: statusColor)
@@ -321,6 +350,41 @@ struct EnhancedModeCard: View {
       }
     }.frame(height: 128).sheet(isPresented: $showRoutes) {
       SystemRoutesView(engine: engine, authorization: engine.routeAuthorization)
+    }
+  }
+}
+
+private struct EnhancedDNSRow: View {
+  @ObservedObject var engine: Engine
+  @ObservedObject var controller: EnhancedModeController
+  @ObservedObject var dns: EnhancedDNSController
+  @State private var confirm = false
+
+  var body: some View {
+    HStack {
+      Text("Virtual DNS").font(.callout)
+      Spacer()
+      if dns.enabled {
+        Text(controller.active && controller.dnsLeaseReady ? "Configured" : "Pass-through")
+          .font(.caption).foregroundStyle(.secondary)
+      }
+      Toggle("Virtual DNS", isOn: Binding(get: { dns.enabled }, set: { value in
+        if value { confirm = true } else { dns.disable() }
+      })).labelsHidden().toggleStyle(.switch).controlSize(.small)
+        .disabled(dns.busy || (!dns.enabled && (!controller.active || !controller.dnsLeaseReady || !engine.running)))
+    }
+    .help("Use DNS answers to retain domain names for routing in Enhanced Mode.")
+    .alert("Use Open Surge for DNS?", isPresented: $confirm) {
+      Button("Cancel", role: .cancel) {}
+      Button("Enable Virtual DNS") {
+        guard controller.active, controller.dnsLeaseReady, let token = engine.enhancedFlowToken else { return }
+        dns.enable(port: engine.port, token: token)
+      }
+    } message: {
+      Text("macOS allows one DNS proxy at a time. Enabling Open Surge replaces any currently enabled DNS proxy. Queries use the resolver chosen by macOS.")
+    }
+    if let message = dns.message {
+      Text(message).font(.caption).foregroundStyle(.red).lineLimit(2).help(message)
     }
   }
 }

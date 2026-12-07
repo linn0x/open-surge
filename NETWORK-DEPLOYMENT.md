@@ -4,17 +4,34 @@
 
 Overview 的 Enhanced Mode 通过 Apple 的透明代理系统扩展接收本机应用的出站 TCP 和 UDP 流，再经回环 SOCKS5 接入当前核心策略。TCP 支持半关闭，UDP 保留每个数据报的目标地址。系统扩展排除回环目的地、容器应用和随包核心进程。Apple 对系统扩展的部署要求见 [TN3134](https://developer.apple.com/documentation/technotes/tn3134-network-extension-provider-deployment)，对透明流代理的建议见 [TN3120](https://developer.apple.com/documentation/technotes/tn3120-expected-use-cases-for-network-extension-packet-tunnel-providers)。
 
+启用 **Overview → Enhanced Mode → Virtual DNS** 后，系统 DNS 代理向 macOS 为该连接指定的解析器查询。对于可改写的公网应答，它按查询域名和真实地址分配虚拟地址。应用用这个地址建立 TCP 或 UDP 连接时，内核恢复域名供普通域名规则和规则集匹配，IP 规则和代理拨号使用真实地址。共享同一 CDN IP 的两个域名有各自的映射。macOS 同一时间只启用一个 DNS 代理，首次启用时会显示确认。关闭增强模式后，已批准的 DNS 代理转发原始应答。虚拟地址的应答 TTL 最长为 30 秒，应用手上的旧地址可能要等它重新解析后才能连接。可单独关闭 Virtual DNS 以停用该 DNS 配置。[Apple DNS proxy](https://developer.apple.com/documentation/networkextension/nednsproxyprovider) · [Surge 虚拟 DNS 机制](https://manual.nssurge.com/dns/advanced.html)
+
+虚拟 DNS 依赖上游返回可用的公网地址。解析失败、私网地址、DNSSEC 应答和 `always-real-ip` 例外会保留原答复。本机显式 SOCKS5 客户端可将域名交给代理解析（如 `socks5h`），以免先取到仅由增强模式接管的虚拟地址。硬编码 IP、外部加密 DNS 或已有真实地址缓存可以绕过虚拟地址映射。对于这样的 TCP 流，如果 macOS 提供域名，普通域名规则仍可命中。带 `extended-matching` 的域名规则或规则集还可读取 TCP 443 的可见 TLS SNI。[macOS 连接域名](https://developer.apple.com/documentation/networkextension/neappproxyflow/remotehostname)
+
 默认本地构建使用 ad hoc 签名，开关会显示需要 Developer ID 签名。部署方可使用自己的 Developer ID Application 身份以及与下列标识匹配的 Developer ID provisioning profile。
 
 | 项目 | 要求 |
 | --- | --- |
-| Host | `net.opensurge.mac`，包含 `com.apple.developer.system-extension.install` 及 `app-proxy-provider-systemextension` |
-| 扩展 | `net.opensurge.mac.proxy-extension`，包含 `app-proxy-provider-systemextension`、App Sandbox 及对应 App Group |
+| Host | `net.opensurge.mac`，包含 `com.apple.developer.system-extension.install` 及 `app-proxy-provider-systemextension`、`dns-proxy-systemextension` |
+| 扩展 | `net.opensurge.mac.proxy-extension`，包含 `app-proxy-provider-systemextension`、`dns-proxy-systemextension`、App Sandbox 及对应 App Group |
 | App Group | `<TEAM_ID>.net.opensurge.mac.shared` |
 
 扩展从每个流的 macOS audit token 解析原应用的可执行路径，并读取系统提供的代码签名标识。它通过经会话认证的回环连接把这些字段交给核心。TCP 和 UDP 均支持按路径、文件名或签名标识匹配 `PROCESS-NAME`。路径无法取得时仍可匹配签名标识。会话凭据在核心重启时轮换。普通显式代理连接继续按本机连接进程识别。[扩展实现](Sources/OpenSurgeProxyExtension/main.swift) · [跨进程 TCP/UDP 回归](Tests/OpenSurgeTests/EnhancedFlowTests.swift)
 
-设置 `OPEN_SURGE_SIGN_IDENTITY`、`OPEN_SURGE_TEAM_ID`、`OPEN_SURGE_APP_PROFILE`、`OPEN_SURGE_EXTENSION_PROFILE` 后运行 `scripts/build.sh`。脚本验证 profile 有效期、标识与授权，签署随包 helper、扩展及宿主。实际部署还需在目标 Mac 的 Applications 目录安装、按所用分发方式完成公证，并由用户或受管设备策略批准。项目的回环测试覆盖 TCP、UDP 与停止竞态。签名激活、操作系统实际分流以及重启恢复仍需在持有相应身份的 Mac 复验。当前接入范围为应用 TCP/UDP 流。原始 ICMP 仍在此范围之外。
+设置 `OPEN_SURGE_SIGN_IDENTITY`、`OPEN_SURGE_TEAM_ID`、`OPEN_SURGE_APP_PROFILE`、`OPEN_SURGE_EXTENSION_PROFILE` 后运行 `scripts/build.sh`。脚本验证 profile 有效期、标识与授权，签署随包 helper、扩展及宿主。通过 Developer ID 发布增强模式时，宿主与嵌套扩展都需要通过 Apple 公证。对最终签名的 DMG 提交公证，等待 Apple 返回 `Accepted`，再用 `xcrun stapler staple` 装订镜像票据。发布前挂载最终 DMG，对镜像中的应用运行以下检查。它验证随包 helper、核心身份、宿主与扩展的团队及公证状态。[Apple 系统扩展发布要求](https://developer.apple.com/videos/play/wwdc2019/702/) · [Apple 公证流程](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution)
+
+```sh
+# 在构建机上使用已配置的 notarytool 钥匙串配置，DMG 指向最终签名镜像。
+xcrun notarytool submit "$DMG" --keychain-profile OpenSurge-Notary --wait
+# Apple 返回 Accepted 后再装订并验证。同一份已装订的 DMG 可分发给其他 Mac。
+xcrun stapler staple "$DMG"
+xcrun stapler validate "$DMG"
+spctl --assess --type open --context context:primary-signature --verbose=2 "$DMG"
+# 挂载镜像后验证宿主和嵌套系统扩展。
+python3 audit/system_route_bundle.py --distribution "/Volumes/Open Surge/Open Surge.app"
+```
+
+目标 Mac 应把应用安装到 Applications 目录，并由用户或受管设备策略批准扩展。项目的回环测试覆盖 TCP、UDP 与停止竞态。激活后还需在目标 Mac 核对实际分流和重启恢复。当前接入范围为应用 TCP/UDP 流。原始 ICMP 仍在此范围之外。
 
 ## 虚拟 IPv4 网关
 
@@ -51,7 +68,7 @@ Overview 的 Enhanced Mode 通过 Apple 的透明代理系统扩展接收本机�
 
 在 Overview → Enhanced Mode → Selected Hosts 中启动核心，填写 1 至 32 个 IPv4 主机地址，选择活动的 Wi-Fi/以太网接口及固定出口后点 **Authorize and Start**。macOS 的管理员授权窗口会列出目的地址、接口和出口。当前构建使用 ad hoc 签名即可提供这个入口，每次启动由管理员明确授权。**Stop** 结束会话，核心退出、配置重载、helper 中断或控制连接断开也会触发清理。
 
-该入口只为选定地址添加新的 IPv4 `/32` 主机路由。若已有相冲突的路由，整批设置会失败并撤销。每个会话拥有临时 utun，点对点源地址从无冲突的 `198.18.0.0/15` 范围选取。关闭描述符后由 Darwin 分离对应接口、清理该接口的路由，helper 会等待系统确认接口已消失。宿主默认路由、系统代理、DHCP 和 DNS 的配置仍由现有网络服务管理。[Apple utun 实现](https://github.com/apple-oss-distributions/xnu/blob/main/bsd/net/if_utun.c) · [Apple IPv4 路由清理](https://github.com/apple-oss-distributions/xnu/blob/main/bsd/netinet/in_rmx.c)
+该入口只为选定地址添加新的 IPv4 `/32` 主机路由。若已有相冲突的路由，整批设置会失败并撤销。每个会话拥有临时 utun，点对点源地址从无冲突的 `198.18.0.0/16` 范围选取。关闭描述符后由 Darwin 分离对应接口、清理该接口的路由，helper 会等待系统确认接口已消失。宿主默认路由、系统代理、DHCP 和 DNS 的配置仍由现有网络服务管理。[Apple utun 实现](https://github.com/apple-oss-distributions/xnu/blob/main/bsd/net/if_utun.c) · [Apple IPv4 路由清理](https://github.com/apple-oss-distributions/xnu/blob/main/bsd/netinet/in_rmx.c)
 
 选择 DIRECT 时，用户态核心通过 `IP_BOUND_IF` 将 TCP/UDP 出口套接字固定到所选物理接口。也可选择现有配置中以数字 IPv4 为服务器地址、没有代理链的 HTTP、HTTPS 或 SOCKS5 节点。HTTP 系列支持 TCP，SOCKS5 的 UDP 依赖节点启用 UDP relay 并返回数字 IPv4 中继。路由器自身、回环地址与本机地址不能作为接管目标。节点的连接地址及 UDP 中继不能落入目标集合。物理接口失效时连接失败。每个方向均核对受管主机和 utun 源地址，只传递没有 IPv4 options、没有分片的 TCP/UDP 包。依赖大 UDP 分片、IPv6、ICMP 或全局默认路由的应用超出这个入口的范围。本入口使用固定出口，转接路径独立于 HTTP Capture、MITM 和用户脚本。
 

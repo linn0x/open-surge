@@ -18,7 +18,7 @@ enum LocalControl {
     return ProfileStore(directory: base)
   }
 
-  static func runningEngineInfo(directory: URL? = nil) -> (port: Int, secret: String)? {
+  static func runningEngineInfo(directory: URL? = nil) -> (port: Int, secret: String, config: Object)? {
     let file = store(directory: directory).directory.appendingPathComponent("engine.json")
     guard let data = try? Data(contentsOf: file),
       let config = try? JSONSerialization.jsonObject(with: data) as? Object,
@@ -27,7 +27,7 @@ enum LocalControl {
       let port = Int(address.dropFirst("127.0.0.1:".count)),
       let secret = config["secret"] as? String, !secret.isEmpty
     else { return nil }
-    return (port, secret)
+    return (port, secret, config)
   }
 
   static func request(
@@ -48,7 +48,17 @@ enum LocalControl {
       urlRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
       urlRequest.httpBody = try JSONSerialization.data(withJSONObject: body)
     }
-    urlRequest.timeoutInterval = timeout ?? (path.contains("modules") ? 125 : 4)
+    if method == "POST", let body, path == "/v1/policy_groups/test" || path == "/v1/policies/test" {
+      let group = body["group_name"] as? String
+      let groups = engineInfo.config["proxy-groups"] as? [Object] ?? []
+      let members = group.flatMap { name in groups.first { $0["name"] as? String == name }?["proxies"] as? [String] }
+      let budget = Profile.probeRequestBudget(members: members ?? [body["policy_name"] as? String ?? ""],
+        policies: engineInfo.config["proxies"] as? [Object] ?? [], global: engineInfo.config["test-timeout"] as? Double ?? 0,
+        explicit: Double(body["timeout"] as? Int ?? 0) / 1000, group: group != nil)
+      urlRequest.timeoutInterval = max(timeout ?? 0, budget)
+    } else {
+      urlRequest.timeoutInterval = timeout ?? (path.contains("modules") ? 125 : 4)
+    }
     let cfg = URLSessionConfiguration.ephemeral
     cfg.connectionProxyDictionary = ["HTTPEnable": 0, "HTTPSEnable": 0, "SOCKSEnable": 0]
     let session = URLSession(configuration: cfg)

@@ -29,7 +29,6 @@ import (
 	ss "github.com/sagernet/sing-shadowsocks"
 	"github.com/sagernet/sing-shadowsocks/shadowaead"
 	"github.com/sagernet/sing-shadowsocks/shadowaead_2022"
-	vmess "github.com/sagernet/sing-vmess"
 	"github.com/sagernet/sing-vmess/vless"
 	"github.com/sagernet/sing/common/logger"
 	M "github.com/sagernet/sing/common/metadata"
@@ -109,6 +108,14 @@ func validateOutbound(p PolicyConfig) error {
 }
 
 func compileOutbound(p *PolicyConfig) error {
+	if p.VMessAEAD != nil && (p.Type != "vmess" || *p.VMessAEAD && p.AlterID != 0) {
+		return errors.New("vmess-aead requires VMess and AEAD cannot be combined with a nonzero alter ID")
+	}
+	switch p.IPVersion {
+	case "", "dual", "v4-only", "v6-only", "prefer-v4", "prefer-v6":
+	default:
+		return fmt.Errorf("invalid proxy ip-version %q", p.IPVersion)
+	}
 	if usesXray(*p) {
 		_, err := xrayOutbound(*p, "")
 		return err
@@ -132,10 +139,7 @@ func compileOutbound(p *PolicyConfig) error {
 		}
 		p.ssMethod = method
 	case "vmess":
-		if p.UUID == "" || p.AlterID < 0 {
-			return errors.New("missing VMess ID or invalid alterId")
-		}
-		client, err := vmess.NewClient(p.UUID, p.Cipher, p.AlterID)
+		client, err := p.newVMessClient()
 		if err != nil {
 			return err
 		}
@@ -220,6 +224,51 @@ func (c *CoreConfig) DialSelected(ctx context.Context, network, address, leaf st
 		}
 		dial = func(ctx context.Context, netw, addr string) (net.Conn, error) {
 			return c.DialSelected(ctx, netw, addr, chain[len(chain)-1], sel)
+		}
+	} else if p.TFO || (p.IPVersion != "" && p.IPVersion != "dual") {
+		dial = func(ctx context.Context, netw, addr string) (net.Conn, error) {
+			host, _, err := net.SplitHostPort(addr)
+			if err != nil {
+				return nil, err
+			}
+			// An explicit SOCKS UDP relay may differ from the configured server.
+			if normalizedHost(host) != normalizedHost(p.Server) {
+				return c.directDial(ctx, netw, addr)
+			}
+			if p.TFO && netw == "tcp" {
+				ctx = context.WithValue(ctx, fastOpenKey{}, true)
+			}
+			version := p.IPVersion
+			if _, err := netip.ParseAddr(host); err == nil {
+				version = ""
+			}
+			return c.dialIPVersion(ctx, netw, addr, version)
+		}
+	}
+	connectTimeout := p.TestTimeout
+	if connectTimeout == 0 {
+		connectTimeout = c.TestTimeout
+	}
+	if connectTimeout > 0 || ctx.Value(probeTimeoutKey{}) != nil {
+		endpoint := net.JoinHostPort(p.Server, strconv.Itoa(p.Port))
+		configuredTimeout := time.Duration(connectTimeout * float64(time.Second))
+		dialCarrier := dial
+		dial = func(ctx context.Context, network, addr string) (net.Conn, error) {
+			if network != "tcp" || addr != endpoint {
+				return dialCarrier(ctx, network, addr)
+			}
+			// A pooled adapter may reuse this dialer after a probe completes.
+			// Read the current attempt's override inside the callback.
+			timeout := configuredTimeout
+			if probeTimeout, testing := ctx.Value(probeTimeoutKey{}).(time.Duration); testing {
+				timeout = probeTimeout
+			}
+			if timeout > 0 {
+				var cancel context.CancelFunc
+				ctx, cancel = context.WithTimeout(context.WithValue(ctx, proxyDialTimeoutKey{}, timeout), timeout)
+				defer cancel()
+			}
+			return dialCarrier(ctx, network, addr)
 		}
 	}
 	if usesXray(p) {
@@ -318,17 +367,7 @@ func (c *CoreConfig) dialProxyTransport(ctx context.Context, network, address st
 	case "trojan":
 		result, err = trojanTunnel(conn, network, dst, p.Password)
 	case "vmess":
-		client := p.vmessClient
-		if client == nil {
-			client, err = vmess.NewClient(p.UUID, p.Cipher, p.AlterID)
-		}
-		if err == nil {
-			if network == "udp" {
-				result, err = client.DialPacketConn(conn, dst)
-			} else {
-				result, err = client.DialConn(conn, dst)
-			}
-		}
+		result, err = p.dialVMess(conn, network, dst)
 	case "vless":
 		client := p.vlessClient
 		if client == nil {
@@ -407,7 +446,21 @@ func interleaveAddresses(ips []netip.Addr) []netip.Addr {
 	return out
 }
 
+type proxyDialTimeoutKey struct{}
+type fastOpenKey struct{}
+
+func carrierDialTimeout(ctx context.Context) time.Duration {
+	if timeout, configured := ctx.Value(proxyDialTimeoutKey{}).(time.Duration); configured {
+		return timeout
+	}
+	return 8 * time.Second
+}
+
 func (c *CoreConfig) directDial(ctx context.Context, network, address string) (net.Conn, error) {
+	return c.dialIPVersion(ctx, network, address, "")
+}
+
+func (c *CoreConfig) dialIPVersion(ctx context.Context, network, address, version string) (net.Conn, error) {
 	if carrier, ok := ctx.Value(splitCarrierKey{}).(splitCarrier); ok {
 		return carrier(ctx, network, address)
 	}
@@ -415,19 +468,93 @@ func (c *CoreConfig) directDial(ctx context.Context, network, address string) (n
 	if err != nil {
 		return nil, err
 	}
-	ips, err := c.lookup(ctx, host)
+	queryNetwork := "ip"
+	switch version {
+	case "v4-only":
+		queryNetwork = "ip4"
+	case "v6-only":
+		queryNetwork = "ip6"
+	}
+	ips, err := c.lookupWithScope(ctx, host, c.resolvers, "default", queryNetwork)
 	if err != nil {
 		return nil, err
 	}
-	if len(ips) == 0 {
-		return nil, errors.New("no usable address")
+	d := net.Dialer{Timeout: carrierDialTimeout(ctx), KeepAlive: 30 * time.Second}
+	if ctx.Value(fastOpenKey{}) == true && network == "tcp" {
+		// A deferred socket cannot win a Happy Eyeballs race: at this point
+		// the kernel has not yet sent its SYN. Race ordinary connections if
+		// more than one usable address remains, without duplicating SYN data.
+		var only netip.Addr
+		for _, ip := range ips {
+			ip = ip.Unmap()
+			if (version == "v4-only" && !ip.Is4()) || (version == "v6-only" && !ip.Is6()) {
+				continue
+			}
+			if only.IsValid() && only != ip {
+				only = netip.Addr{}
+				break
+			}
+			only = ip
+		}
+		if only.IsValid() {
+			conn, err := prepareFastOpen(ctx, net.JoinHostPort(only.String(), port), 0)
+			if conn != nil || err != nil {
+				return conn, err
+			}
+		}
 	}
-	d := net.Dialer{Timeout: 8 * time.Second, KeepAlive: 30 * time.Second}
-	if len(ips) == 1 {
-		return d.DialContext(ctx, network, net.JoinHostPort(ips[0].String(), port))
+	return dialResolvedAddresses(ctx, network, port, version, ips, d.DialContext)
+}
+
+func dialResolvedAddresses(ctx context.Context, network, port, version string, ips []netip.Addr, dial streamDial) (net.Conn, error) {
+	dialIPs := func(ctx context.Context, addresses []netip.Addr) (net.Conn, error) {
+		return raceDial(ctx, len(addresses), 250*time.Millisecond, func(ctx context.Context, i int) (net.Conn, error) {
+			return dial(ctx, network, net.JoinHostPort(addresses[i].String(), port))
+		})
+	}
+	if version == "" || version == "dual" {
+		if len(ips) > 1 {
+			ips = interleaveAddresses(ips)
+		}
+		return dialIPs(ctx, ips)
 	}
 
-	ordered := interleaveAddresses(ips)
+	// Static host mappings and DNS scripts can return both families even
+	// for a single-family query. Keep their cached slices immutable.
+	var preferred, fallback []netip.Addr
+	wantV6 := version == "v6-only" || version == "prefer-v6"
+	for _, ip := range ips {
+		if ip.Unmap().Is6() == wantV6 {
+			preferred = append(preferred, ip)
+		} else {
+			fallback = append(fallback, ip)
+		}
+	}
+	if version == "v4-only" || version == "v6-only" || len(fallback) == 0 {
+		return dialIPs(ctx, preferred)
+	}
+	if len(preferred) == 0 {
+		return dialIPs(ctx, fallback)
+	}
+	// Surge gives TCP connections to the preferred family a three-second
+	// head start. A definitive failure releases the fallback immediately.
+	families := [2][]netip.Addr{preferred, fallback}
+	delay := 250 * time.Millisecond
+	if network == "tcp" {
+		delay = 3 * time.Second
+	}
+	return raceDial(ctx, len(families), delay, func(ctx context.Context, i int) (net.Conn, error) {
+		return dialIPs(ctx, families[i])
+	})
+}
+
+func raceDial(ctx context.Context, count int, delay time.Duration, dial func(context.Context, int) (net.Conn, error)) (net.Conn, error) {
+	if count == 0 {
+		return nil, errors.New("no usable address")
+	}
+	if count == 1 {
+		return dial(ctx, 0)
+	}
 	dialCtx, cancelAll := context.WithCancel(ctx)
 	defer cancelAll()
 
@@ -435,20 +562,19 @@ func (c *CoreConfig) directDial(ctx context.Context, network, address string) (n
 		conn net.Conn
 		err  error
 	}
-	results := make(chan attempt, len(ordered))
+	results := make(chan attempt, count)
 	started := 0
-	launch := func(ip netip.Addr) {
+	launch := func(index int) {
 		started++
-		target := net.JoinHostPort(ip.String(), port)
 		go func() {
-			conn, e := d.DialContext(dialCtx, network, target)
+			conn, e := dial(dialCtx, index)
 			results <- attempt{conn: conn, err: e}
 		}()
 	}
 
-	launch(ordered[0])
+	launch(0)
 	nextIdx := 1
-	timer := time.NewTimer(250 * time.Millisecond)
+	timer := time.NewTimer(delay)
 	defer timer.Stop()
 
 	completed := 0
@@ -466,9 +592,9 @@ func (c *CoreConfig) directDial(ctx context.Context, network, address string) (n
 		}()
 	}
 
-	for completed < len(ordered) {
+	for completed < count {
 		var timerCh <-chan time.Time
-		if nextIdx < len(ordered) {
+		if nextIdx < count {
 			timerCh = timer.C
 		}
 		select {
@@ -476,10 +602,10 @@ func (c *CoreConfig) directDial(ctx context.Context, network, address string) (n
 			drain(started - completed)
 			return nil, ctx.Err()
 		case <-timerCh:
-			launch(ordered[nextIdx])
+			launch(nextIdx)
 			nextIdx++
-			if nextIdx < len(ordered) {
-				timer.Reset(250 * time.Millisecond)
+			if nextIdx < count {
+				timer.Reset(delay)
 			}
 		case res := <-results:
 			completed++
@@ -491,17 +617,17 @@ func (c *CoreConfig) directDial(ctx context.Context, network, address string) (n
 			if res.err != nil {
 				lastErr = res.err
 			}
-			if nextIdx < len(ordered) && completed == started {
+			if nextIdx < count && completed == started {
 				if !timer.Stop() {
 					select {
 					case <-timer.C:
 					default:
 					}
 				}
-				launch(ordered[nextIdx])
+				launch(nextIdx)
 				nextIdx++
-				if nextIdx < len(ordered) {
-					timer.Reset(250 * time.Millisecond)
+				if nextIdx < count {
+					timer.Reset(delay)
 				}
 			}
 		}

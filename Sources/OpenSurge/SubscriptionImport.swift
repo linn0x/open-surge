@@ -38,7 +38,15 @@ enum SubscriptionImport {
 
   static func warnings(in text: String) -> [String] {
     text.components(separatedBy: "\n").compactMap {
-      $0.hasPrefix(warningPrefix) ? String($0.dropFirst(warningPrefix.count)) : nil
+      guard $0.hasPrefix(warningPrefix) else { return nil }
+      let note = String($0.dropFirst(warningPrefix.count))
+      // Older imports saved these parser messages as comments. The current
+      // parser reports any inapplicable option against the actual node.
+      if note.hasPrefix("Line "), note.contains(": Proxy '"),
+         ["tfo", "vmess-aead"].contains(where: {
+           note.hasSuffix("' option '\($0)' is accepted for compatibility and has no local effect.")
+         }) { return nil }
+      return note
     }
   }
 
@@ -143,13 +151,11 @@ enum SubscriptionImport {
       for (line, row) in Profile.policyResourceRows(text) {
         guard let equal = row.firstIndex(of: "=") else { warnings.append("Line \(line): skipped invalid node."); continue }
         let name = row[..<equal].trimmingCharacters(in: .whitespaces)
-        let fields = Profile.fields(String(row[row.index(after: equal)...]))
         guard !name.isEmpty, !name.hasPrefix("DEVICE:"), !seen.contains(name) else {
           warnings.append("Line \(line): skipped duplicate or reserved node."); continue
         }
         do {
           try Profile.validatePolicyResource(row)
-          _ = try Profile.parseProxy(name: name, fields: fields, warnings: &warnings, line: line)
           lines.append(row)
           seen.insert(name)
         } catch { warnings.append("Line \(line): unsupported or invalid node.") }

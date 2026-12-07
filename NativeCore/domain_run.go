@@ -13,7 +13,7 @@ func indexDomainRuns(rules []routeRule) map[int]*domainRun {
 	var runs map[int]*domainRun
 	for start := 0; start < len(rules); {
 		end := start
-		for end < len(rules) && (rules[end].kind == "DOMAIN" || rules[end].kind == "DOMAIN-SUFFIX") {
+		for end < len(rules) && !rules[end].extended && (rules[end].kind == "DOMAIN" || rules[end].kind == "DOMAIN-SUFFIX") {
 			end++
 		}
 		if end-start >= 16 {

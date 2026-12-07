@@ -6,7 +6,7 @@ Open Surge 0.4 是原生 macOS 网络工具，界面以 Surge Mac 6.12.0（12900
 
 本轮验证的成品位于 [Parity Preview / Open Surge.app](<build/Parity Preview/Open Surge.app>)。自行运行 `scripts/build.sh` 时默认输出到 `build/Open Surge.app`。在 **Overview → HTTP & SOCKS5 Proxy** 启动本机代理，默认地址为 `127.0.0.1:16152`。在 **More** 可以修改停止状态的监听端口。在 **Rule** 添加、编辑、排序、启停规则和查看命中次数。在 **Policy** 切换出站模式或手选策略。在 **Dashboard** 查看活动连接，在 **Capture → Connections** 查看最近的路由决定。
 
-**System Proxy** 开关会请求 macOS 修改网络服务代理设置，开启前会保存对应服务的原值，关闭或正常退出时恢复。本次回归只验证了显式代理路径，系统代理开关仍待在专用网络环境中验证。
+**System Proxy** 的 Developer ID 发行版使用 macOS 管理的后台辅助程序。首次使用时如系统要求，在「系统设置 → 通用 → 登录项与扩展」中允许 Open Surge。获准后，辅助程序负责开关本地代理和恢复原设置。旧版本已开启的系统代理首次恢复时仍可能需要管理员授权。
 
 ## HTTP 调试
 
@@ -33,6 +33,8 @@ Open Surge 0.4 是原生 macOS 网络工具，界面以 Surge Mac 6.12.0（12900
 
 - Surge 完整配置保留规则与策略组。支持分段配置、裸节点列表，以及策略组中引用本地文件或远程地址的 `policy-path`。远程资源按 `update-interval` 更新，默认 86400 秒。已验证的节点缓存可在离线时继续使用。
 - Clash/Mihomo YAML、sing-box 和 Xray/V2Ray JSON、SIP008、明文或 Base64 节点分享链接会转换为原生节点，并放入供选择的策略组。第三方完整配置导入其节点，原客户端的 DNS、路由和监听设置不随节点迁移。
+- VMess 节点可用 `vmess-aead=true` 选择 AEAD 握手，用 `vmess-aead=false` 选择传统握手。Xray 扩展传输只支持 AEAD。为兼容旧版保存的节点，Open Surge 在省略此字段且 alter ID 为零时使用 AEAD，alter ID 为正数时使用传统握手。Surge 的原生缺省值为 `false`。跨客户端共享配置时可显式填写该字段。[Surge VMess 参数](https://manual.nssurge.com/policies/vmess.html)
+- `tfo=true` 在 macOS 上为到代理服务器的 TCP 连接请求 TCP Fast Open。是否能在握手时发送首包取决于系统和对端。多个候选地址需要竞速建连时使用普通 TCP。使用代理链时，可在本机直接连接的节点上配置此项。
 - VLESS 支持 TCP + REALITY，可启用 XTLS Vision。VLESS、VMess、Trojan 支持 gRPC，VLESS 也支持 gRPC + REALITY、HTTPUpgrade 和基本 XHTTP（含 REALITY）。XHTTP 支持 path、host、headers 和 mode；HTTP/3、拆分下载与高级扩展参数会被拒绝。订阅中的服务名、authority、multiMode、TLS 指纹、REALITY 公钥和 short ID 会传递给随包的 Xray-core。选择相应节点时按需启动，无需另行安装。常规 TLS 使用系统信任或订阅指定的叶证书 SHA-256 指纹。Xray 路径会拒绝要求跳过证书验证的配置。
 - 在 Profiles 的 **Import and configuration notices** 查看跳过的项目。只含不受支持节点的订阅会报错，更新失败保留原配置。协议和传输支持范围见下表。
 
@@ -41,7 +43,7 @@ Open Surge 0.4 是原生 macOS 网络工具，界面以 Surge Mac 6.12.0（12900
 | 流量入口 | 本机 HTTP、CONNECT 和 SOCKS5，含 TCP 半关闭与 UDP ASSOCIATE。Port Forwarding 可按配置转发到指定地址，并选择出口策略。 |
 | 路由 | 域名、通配、HTTP URL 和 User-Agent、IP/CIDR、GEOIP 国家、IP-ASN、进程、监听及源/目标端口、协议、逻辑组合、内联及外部规则集、域名集和 FINAL。规则脚本可读取请求字段、按需解析 DNS 并用 `$done({matched:true})` 返回决策。 |
 | 策略 | DIRECT、REJECT、手选、测速、回退、负载均衡与 Smart Group。Smart 按站点记录延迟与失败，并在故障后重选。支持嵌套、策略链、持久化手选、实时命中计数。 |
-| 协议 | HTTP(S)、H2 CONNECT、SOCKS5/TLS、SS、Trojan、VMess、VLESS、AnyTLS、Hysteria 2、TUIC v4/v5、Snell v1–v6 和 SSH。Snell v4–v6 使用随包的独立 GPL 适配器。每种协议的传输组合、复用和扩展参数支持程度不同。SSH 支持密码或 Keystore 私钥，并检查显式主机公钥或本机 known_hosts。 |
+| 协议 | HTTP(S)、H2 CONNECT、SOCKS5/TLS、SS、Trojan、VMess、VLESS、AnyTLS、Hysteria 2、TUIC v4/v5、Snell v1–v6 和 SSH。Hysteria 2 支持用 `port-hopping` 指定多个端口或范围，用 `port-hopping-interval` 指定切换间隔（秒）。Snell v4–v6 使用随包的独立 GPL 适配器。每种协议的传输组合、复用和扩展参数支持程度不同。SSH 支持密码或 Keystore 私钥，并检查显式主机公钥或本机 known_hosts。 |
 | DNS | 系统、UDP、TCP、DoT、DoH、DoH3、DoQ，以及域名映射。加密 DNS 可用单独的明文上游引导解析。 |
 | Activity 和 Dashboard | 真实活动连接与最近连接、进程路径、命中规则、流量、速率、延迟测试和连接终止。按小时记录本地总流量，在应用运行时采样。Dashboard 也可使用对端 HTTP API 查看和终止远程连接。 |
 | 自动化 | 菜单栏、只读 CLI 和 stdio MCP，可读取 status、connections、rules、policies。回环 HTTP API 实现 outbound、global、policies、policy_groups/select、requests/active、recent、kill 路径。 |

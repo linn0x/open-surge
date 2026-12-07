@@ -25,7 +25,7 @@ from pathlib import Path
 work, ext = Path(sys.argv[1]), Path(sys.argv[2])
 team=sys.argv[3]
 group=f"{team}.net.opensurge.mac.shared"
-kind="app-proxy-provider-systemextension"
+kinds=["app-proxy-provider-systemextension","dns-proxy-systemextension"]
 for role, bundle in [("host","net.opensurge.mac"),("extension","net.opensurge.mac.proxy-extension")]:
     profile=plistlib.loads((work/f"{role}.plist").read_bytes())
     allowed=profile["Entitlements"]
@@ -34,9 +34,9 @@ for role, bundle in [("host","net.opensurge.mac"),("extension","net.opensurge.ma
         raise SystemExit(f"Provisioning profile does not match {bundle}")
     if profile["ExpirationDate"]<=datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None):
         raise SystemExit(f"Expired {role} profile")
-    if kind not in allowed.get("com.apple.developer.networking.networkextension",[]):
-        raise SystemExit(f"Missing Developer ID app proxy entitlement in {role} profile")
-    e={"com.apple.application-identifier":appid,"com.apple.developer.team-identifier":team,"com.apple.developer.networking.networkextension":[kind]}
+    if not set(kinds).issubset(allowed.get("com.apple.developer.networking.networkextension",[])):
+        raise SystemExit(f"Missing Developer ID app proxy or DNS proxy entitlement in {role} profile")
+    e={"com.apple.application-identifier":appid,"com.apple.developer.team-identifier":team,"com.apple.developer.networking.networkextension":kinds}
     if role=="host":
         if not allowed.get("com.apple.developer.system-extension.install"):
             raise SystemExit("Host profile cannot install system extensions")
@@ -60,5 +60,6 @@ codesign --force --options runtime --timestamp --sign "$OPEN_SURGE_SIGN_IDENTITY
 if [[ -f "$app/Contents/MacOS/snell-adapter" ]]; then
   codesign --force --options runtime --timestamp --sign "$OPEN_SURGE_SIGN_IDENTITY" --identifier net.opensurge.mac.snell "$app/Contents/MacOS/snell-adapter"
 fi
+codesign --force --options runtime --timestamp --sign "$OPEN_SURGE_SIGN_IDENTITY" --identifier net.opensurge.mac.system-proxy-helper "$app/Contents/MacOS/OpenSurgeProxyHelper"
 codesign --force --options runtime --timestamp --sign "$OPEN_SURGE_SIGN_IDENTITY" --entitlements "$tmp/extension-entitlements.plist" "$ext"
 codesign --force --options runtime --timestamp --sign "$OPEN_SURGE_SIGN_IDENTITY" --entitlements "$tmp/host-entitlements.plist" "$app"

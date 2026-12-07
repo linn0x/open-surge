@@ -38,8 +38,8 @@ func xrayOutbound(p PolicyConfig, carrierTag string) (map[string]any, error) {
 		}
 		settings["id"] = p.UUID
 		if p.Type == "vmess" {
-			if p.AlterID != 0 {
-				return nil, errors.New("Xray VMess transports require AEAD (alter ID 0)")
+			if p.AlterID != 0 || p.VMessAEAD != nil && !*p.VMessAEAD {
+				return nil, errors.New("Xray VMess transports require AEAD authentication and alter ID 0")
 			}
 			cipher := p.Cipher
 			if cipher == "" {

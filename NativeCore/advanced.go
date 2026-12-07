@@ -5,7 +5,9 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"math"
 	"net"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -58,6 +60,54 @@ func bandwidth(s string) (uint64, error) {
 	}
 	return n * 125000, nil
 }
+
+// Convert Surge's semicolon-delimited list to sing-quic's inclusive ranges.
+// Merge overlaps before passing them on: the library expands every range into
+// individual port numbers, and a destination should appear only once.
+func hysteriaPortRanges(spec string) ([]string, error) {
+	if spec == "" {
+		return nil, nil
+	}
+	type interval struct{ first, last int }
+	var spans []interval
+	for field := range strings.SplitSeq(spec, ";") {
+		field = strings.TrimSpace(field)
+		start, end, found := strings.Cut(field, "-")
+		if !found {
+			end = start
+		}
+		first, err1 := strconv.ParseUint(strings.TrimSpace(start), 10, 16)
+		last, err2 := strconv.ParseUint(strings.TrimSpace(end), 10, 16)
+		if err1 != nil || err2 != nil || first == 0 || last < first {
+			return nil, fmt.Errorf("invalid Hysteria 2 port-hopping range %q", field)
+		}
+		spans = append(spans, interval{int(first), int(last)})
+	}
+	slices.SortFunc(spans, func(a, b interval) int { return a.first - b.first })
+	var ranges []string
+	current := spans[0]
+	for _, next := range spans[1:] {
+		if next.first <= current.last+1 {
+			current.last = max(current.last, next.last)
+		} else {
+			ranges = append(ranges, fmt.Sprintf("%d:%d", current.first, current.last))
+			current = next
+		}
+	}
+	return append(ranges, fmt.Sprintf("%d:%d", current.first, current.last)), nil
+}
+
+func hysteriaHoppingOptions(p PolicyConfig) ([]string, time.Duration, error) {
+	if p.PortHoppingInterval < 0 || int64(p.PortHoppingInterval) > math.MaxInt64/int64(time.Second) {
+		return nil, 0, errors.New("invalid Hysteria 2 port-hopping-interval")
+	}
+	if p.PortHopping != "" && p.DialerProxy != "" {
+		return nil, 0, errors.New("Hysteria 2 port-hopping cannot be combined with an underlying proxy")
+	}
+	ranges, err := hysteriaPortRanges(p.PortHopping)
+	return ranges, time.Duration(p.PortHoppingInterval) * time.Second, err
+}
+
 func advancedValidate(p PolicyConfig) error {
 	switch p.Type {
 	case "h2-connect":
@@ -75,6 +125,9 @@ func advancedValidate(p PolicyConfig) error {
 			return errors.New("TUIC v5 requires a UUID")
 		}
 	case "hysteria2":
+		if _, _, err := hysteriaHoppingOptions(p); err != nil {
+			return err
+		}
 		if _, err := bandwidth(p.Up); err != nil {
 			return err
 		}
@@ -379,6 +432,11 @@ func newAdvancedEntry(lifetime context.Context, cancel context.CancelFunc, p Pol
 		entry.any = client
 		return entry, nil
 	case "hysteria2":
+		ports, interval, err := hysteriaHoppingOptions(p)
+		if err != nil {
+			cancel()
+			return nil, err
+		}
 		up, _ := bandwidth(p.Up)
 		down, _ := bandwidth(p.Down)
 		peer, err := hysteria2.NewClient(hysteria2.ClientOptions{
@@ -386,6 +444,8 @@ func newAdvancedEntry(lifetime context.Context, cancel context.CancelFunc, p Pol
 			Dialer:        wireDialer{dial},
 			Logger:        logger.NOP(),
 			ServerAddress: server,
+			ServerPorts:   ports,
+			HopInterval:   interval,
 			TLSConfig:     security,
 			Password:      p.Password,
 			SendBPS:       up,

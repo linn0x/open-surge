@@ -151,7 +151,12 @@ func compilePredicate(parts []string, depth int) (routeRule, error) {
 			r.requiresResolve = true
 		case flag == "no-resolve" && (r.kind == "IP-CIDR" || r.kind == "IP-CIDR6" || r.kind == "GEOIP" || r.kind == "IP-ASN" || r.kind == "RULE-SET" || r.kind == "DOMAIN-SET"):
 			r.noResolve = true
-		case flag == "extended-matching" || flag == "pre-matching" || flag == "dns-failed":
+		case flag == "extended-matching":
+			switch r.kind {
+			case "DOMAIN", "DOMAIN-SUFFIX", "DOMAIN-KEYWORD", "DOMAIN-WILDCARD", "RULE-SET", "DOMAIN-SET":
+				r.extended = true
+			}
+		case flag == "pre-matching" || flag == "dns-failed":
 			// Accepted Surge rule modifiers.
 		case strings.HasPrefix(flag, "update-interval=") && (r.kind == "RULE-SET" || r.kind == "DOMAIN-SET"):
 			arg := strings.TrimPrefix(flag, "update-interval=")
@@ -259,6 +264,10 @@ func compilePredicate(parts []string, depth int) (routeRule, error) {
 		r.lastPort = last
 	}
 	return r, nil
+}
+
+func (r routeRule) usesExtendedHost() bool {
+	return r.extended || slices.ContainsFunc(r.children, routeRule.usesExtendedHost)
 }
 func portRange(s string) (int, int, error) {
 	for _, operator := range []string{"<=", ">=", "<", ">"} {

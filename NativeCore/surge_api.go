@@ -1,11 +1,9 @@
 package main
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
-	"net/url"
 	"strconv"
 	"sync/atomic"
 	"time"
@@ -138,53 +136,15 @@ func (r *Runtime) registerSurgeAPI(mux *http.ServeMux) {
 			bad(w, errors.New("policy_name is required"))
 			return
 		}
-		targetURL := b.URL
-		if targetURL == "" {
-			targetURL = "http://www.gstatic.com/generate_204"
-		}
-		u, err := url.Parse(targetURL)
-		if err != nil || u.Hostname() == "" || (u.Scheme != "http" && u.Scheme != "https") {
-			bad(w, errors.New("expected an HTTP or HTTPS URL"))
-			return
-		}
-		timeout := b.Timeout
-		if timeout <= 0 || timeout > 30000 {
-			timeout = 5000
-		}
-		ctx, cancel := context.WithTimeout(req.Context(), time.Duration(timeout)*time.Millisecond)
-		defer cancel()
-		c, _, sel := r.snapshot()
-		if g, ok := c.groupByName[b.Policy]; ok && g.Type == "smart" {
-			results := c.probeGroup(ctx, g, g.Proxies, targetURL, sel)
-			best := time.Duration(-1)
-			for _, delay := range results {
-				if delay >= 0 && (best < 0 || delay < best) {
-					best = delay
-				}
-			}
-			if best < 0 {
-				reply(w, 502, object{"message": "all smart group probes failed"})
-				return
-			}
-			reply(w, 200, object{"delay": max(int64(1), best.Milliseconds())})
-			return
-		}
-		if !c.knownChoice(b.Policy) && b.Policy != "GLOBAL" {
-			bad(w, errors.New("unknown policy"))
-			return
-		}
-		elapsed, err := c.probePolicy(ctx, b.Policy, targetURL, sel)
-		if err != nil {
-			reply(w, 502, object{"message": err.Error()})
-			return
-		}
-		reply(w, 200, object{"delay": max(int64(1), elapsed.Milliseconds())})
+		r.writePolicyProbe(w, req, b.Policy, b.URL, b.Timeout, false)
 	})
 }
 
 func (r *Runtime) handlePolicyGroupTest(w http.ResponseWriter, req *http.Request) {
 	var b struct {
-		Name string `json:"group_name"`
+		Name    string `json:"group_name"`
+		URL     string `json:"url"`
+		Timeout int    `json:"timeout"`
 	}
 	if err := readBody(w, req, &b); err != nil {
 		bad(w, err)
@@ -196,7 +156,12 @@ func (r *Runtime) handlePolicyGroupTest(w http.ResponseWriter, req *http.Request
 		bad(w, errors.New("unknown automatic group"))
 		return
 	}
-	results := c.probeGroup(req.Context(), g, g.Proxies, g.URL, selected)
+	options, err := requestedProbeOptions(b.URL, b.Timeout)
+	if err != nil {
+		bad(w, err)
+		return
+	}
+	results := c.probeGroup(req.Context(), g, g.Proxies, options, selected)
 	if err := req.Context().Err(); err != nil {
 		bad(w, err)
 		return

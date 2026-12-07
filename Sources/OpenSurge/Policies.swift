@@ -1,10 +1,49 @@
 import SwiftUI
 
+struct PolicyHeaderActions: View {
+  @ObservedObject var engine: Engine
+  let edit: () -> Void
+  @State private var changingMode = false
+
+  var body: some View {
+    GlassActionBar {
+      Picker("Outbound mode", selection: Binding(
+        get: { engine.mode },
+        set: { mode in
+          guard mode != engine.mode, !changingMode else { return }
+          changingMode = true
+          Task {
+            defer { changingMode = false }
+            do { try await engine.setMode(mode) } catch { engine.error = error.localizedDescription }
+          }
+        }
+      )) {
+        ForEach(["direct", "global", "rule"], id: \.self) { mode in
+          Text(modeLabel(mode)).tag(mode)
+        }
+      }
+      .pickerStyle(.menu)
+      .labelsHidden()
+      .fixedSize()
+      .help("Change outbound mode")
+      .disabled(changingMode)
+      Button("Edit Profile…", action: edit)
+        .buttonStyle(GlassButtonStyle())
+    }
+    .disabled(engine.busy)
+  }
+}
+
+private enum PolicyTab: String, CaseIterable {
+  case groups = "Policy Groups"
+  case policies = "Proxy Policies"
+}
+
 struct Policies: View {
   @Environment(\.colorScheme) private var scheme
   @ObservedObject var engine: Engine
-  let edit: () -> Void
-  @State private var tab = "Groups"
+  @State private var tab = PolicyTab.groups
+  @FocusState private var focusedTab: PolicyTab?
   @State private var search = ""
   @State private var editing: ProfileEditRequest?
   @State private var testing: Set<String> = []
@@ -12,41 +51,52 @@ struct Policies: View {
   private var document: ProfileDocument { ProfileDocument(engine.source) }
   var body: some View {
     VStack(alignment: .leading, spacing: 14) {
-      HStack {
-        GlassSegmentedPill(
-          options: ["direct", "global", "rule"],
-          selection: Binding(
-            get: { engine.mode },
-            set: { mode in
-              Task {
-                do { try await engine.setMode(mode) } catch {
-                  engine.error = error.localizedDescription
+      HStack(spacing: 16) {
+        HStack(spacing: 20) {
+          ForEach(PolicyTab.allCases, id: \.self) { item in
+            Button { tab = item } label: {
+              Text(item.rawValue)
+                .font(.system(size: 13, weight: tab == item ? .semibold : .medium))
+                .foregroundStyle(tab == item ? Color.primary : .secondary)
+                .fixedSize()
+                .padding(.horizontal, 2)
+                .frame(height: 38)
+                .contentShape(Rectangle())
+                .overlay(alignment: .bottom) {
+                  if tab == item {
+                    Capsule().fill(Color.accentColor).frame(height: 2)
+                      .accessibilityHidden(true)
+                  }
                 }
-              }
-            })
-        ) { modeLabel($0) }
-        Spacer()
-        Button("Edit Profile…", action: edit)
-          .buttonStyle(GlassButtonStyle())
-      }.disabled(engine.busy)
-      HStack {
-        GlassSegmentedPill(options: ["Groups", "Policies"], selection: $tab) {
-          $0 == "Groups" ? "Policy Groups" : "Proxy Policies"
+            }
+            .buttonStyle(.plain)
+            .focused($focusedTab, equals: item)
+            .accessibilityAddTraits(tab == item ? .isSelected : [])
+            .onKeyPress(keys: [.leftArrow, .rightArrow]) { press in
+              let next: PolicyTab = press.key == .leftArrow ? .groups : .policies
+              tab = next
+              focusedTab = next
+              return .handled
+            }
+          }
         }
-        Spacer()
+        Spacer(minLength: 0)
         GlassActionBar {
           GlassSearchField(placeholder: "Search", text: $search, height: 28)
-            .frame(maxWidth: 200)
+            .frame(minWidth: 100, maxWidth: 200)
+          let addTitle = tab == .groups ? "Add Policy Group" : "Add Proxy Policy"
           Button {
-            editing = ProfileEditRequest(tab == "Groups" ? "Proxy Group" : "Proxy")
+            editing = ProfileEditRequest(tab == .groups ? "Proxy Group" : "Proxy")
           } label: {
             Image(systemName: "plus")
           }
           .buttonStyle(GlassButtonStyle(iconOnly: true))
-          .help(tab == "Groups" ? "Add Policy Group" : "Add Proxy Policy")
+          .accessibilityLabel(addTitle)
+          .help(addTitle)
         }
       }
-      if tab == "Groups" {
+      .background(alignment: .bottom) { Divider() }
+      if tab == .groups {
         let filteredGroups = groups.filter(matches)
         ScrollView {
           LazyVGrid(
@@ -290,19 +340,12 @@ struct Policies: View {
     }
   }
   private func probeLatency(_ name: String) async throws {
-    guard mayTest(name),
-      let encoded = name.addingPercentEncoding(withAllowedCharacters: .alphanumerics)
-    else { return }
+    guard mayTest(name) else { return }
     testing.insert(name)
     engine.policyLatencies[name] = "Testing…"
     defer { testing.remove(name) }
     do {
-      let result = try await engine.api(
-        "/proxies/" + encoded
-          + "/delay?timeout=2500&url=https%3A%2F%2Fwww.apple.com%2Flibrary%2Ftest%2Fsuccess.html")
-      guard let delay = result["delay"] as? Int else {
-        throw AppError("No latency measurement returned.")
-      }
+      let delay = try await engine.measurePolicyLatency(name)
       engine.policyLatencies[name] = "\(delay) ms"
     } catch {
       engine.policyLatencies[name] = "Failed"

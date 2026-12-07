@@ -130,6 +130,29 @@ import XCTest
       name: "cli-hub-light", size: NSSize(width: 980, height: 760), appearance: .aqua)
   }
 
+  func testTrayMenuDoesNotRefreshWhileTrafficIsUpdating() {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let engine = Engine(profileDirectory: directory)
+    let menu = TrayMenuState(engine: engine)
+    var updates = 0
+    let subscription = menu.objectWillChange.sink { updates += 1 }
+    defer { subscription.cancel() }
+
+    for n in 1...10 {
+      engine.download = Int64(n)
+      engine.downHistory.append(Int64(n))
+      engine.connections = []
+      engine.groupSelections["Proxy"] = "Node \(n)"
+      engine.entries = []
+    }
+    XCTAssertEqual(updates, 0)
+    engine.running = true
+    engine.running = true
+    engine.busy = true
+    XCTAssertEqual(updates, 2)
+  }
+
   func testEnhancedModeApprovalSettingsURLsIncludeSystemExtensionPanes() {
     let urls = EnhancedModeController.approvalSettingsURLs.map(\.absoluteString)
     XCTAssertFalse(urls.isEmpty)

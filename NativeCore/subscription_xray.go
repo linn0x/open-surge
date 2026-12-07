@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"strconv"
 	"strings"
 )
 
@@ -134,6 +135,21 @@ func (r *subscriptionResult) addXray(node map[string]any, label string) {
 }
 
 func xrayStreamSettings(s *subscriptionFields, base map[string]any) error {
+	sockopt := s.child("sockopt")
+	if value := sockopt.text("tcpFastOpen"); value != "" {
+		// Xray also accepts a server queue length. For an outbound socket
+		// positive values enable Fast Open and nonpositive values do not.
+		if n, err := strconv.ParseInt(value, 10, 32); err == nil {
+			base["tfo"] = n > 0
+		} else if enabled, err := strconv.ParseBool(value); err == nil {
+			base["tfo"] = enabled
+		} else {
+			return errors.New("invalid Xray tcpFastOpen option")
+		}
+	}
+	if err := sockopt.finish(); err != nil {
+		return err
+	}
 	network := s.text("network", "method")
 	switch network {
 	case "", "tcp", "raw":

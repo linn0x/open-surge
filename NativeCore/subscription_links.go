@@ -182,9 +182,31 @@ func shadowrocketVLESS(rest string) (string, error) {
 	return strings.TrimPrefix(u.String(), "//"), nil
 }
 
+// Hysteria allows a comma-separated port set in the authority, which net/url
+// rejects as a nonnumeric port. Leave the remaining URI for the normal parser.
+func hysteriaLinkPorts(rest string) (address, ports string) {
+	end := strings.IndexAny(rest, "/?#")
+	if end < 0 {
+		end = len(rest)
+	}
+	authority := rest[:end]
+	start := strings.LastIndexByte(authority, '@') + 1
+	_, port, err := net.SplitHostPort(authority[start:])
+	if err != nil || !strings.ContainsAny(port, ",-") {
+		return rest, ""
+	}
+	lower, _, _ := strings.Cut(port, ",")
+	lower, _, _ = strings.Cut(lower, "-")
+	return strings.TrimSuffix(authority, port) + lower + rest[end:], port
+}
+
 func decodeShareLink(line string) (map[string]any, error) {
 	kind, rest, _ := strings.Cut(line, "://")
 	kind = strings.ToLower(kind)
+	var hopping string
+	if kind == "hysteria2" || kind == "hy2" {
+		rest, hopping = hysteriaLinkPorts(rest)
+	}
 	if kind == "vless" {
 		var err error
 		rest, err = shadowrocketVLESS(rest)
@@ -273,6 +295,9 @@ func decodeShareLink(line string) (map[string]any, error) {
 		name = kind + " " + net.JoinHostPort(u.Hostname(), port)
 	}
 	n := map[string]any{"type": kind, "name": name, "server": u.Hostname(), "port": port}
+	if hopping != "" {
+		n["ports"] = hopping
+	}
 	user := u.User.Username()
 	pass, hasPass := u.User.Password()
 	switch kind {
@@ -342,6 +367,10 @@ func decodeShareLink(line string) (map[string]any, error) {
 		// An alias must not override a transport parameter based on Go's map order.
 		canonical := strings.ToLower(key)
 		switch canonical {
+		case "aead":
+			canonical = "vmess-aead"
+		case "aid", "alter-id":
+			canonical = "alterid"
 		case "type":
 			canonical = "network"
 		case "tls":
@@ -362,6 +391,8 @@ func decodeShareLink(line string) (map[string]any, error) {
 			canonical = "servicename"
 		case "multimode":
 			canonical = "mode"
+		case "tcp_fast_open":
+			canonical = "tfo"
 		}
 		if canonicalKeys[canonical] {
 			return nil, errors.New("conflicting parameters in share link")
@@ -377,6 +408,31 @@ func decodeShareLink(line string) (map[string]any, error) {
 				n["name"] = value
 			}
 		case "group", "groupname": // display metadata
+		case "aead", "vmess-aead", "aid", "alterid", "alter-id":
+			if kind != "vmess" {
+				return nil, errors.New("VMess authentication parameter requires VMess")
+			}
+			if canonical == "vmess-aead" {
+				n["vmess-aead"] = value
+			} else {
+				n["alterId"] = value
+			}
+		case "tfo", "tcp_fast_open":
+			enabled, err := subscriptionBool(value)
+			if err != nil {
+				return nil, err
+			}
+			n["tfo"] = enabled
+		case "mport":
+			if n["type"] != "hysteria2" || hopping != "" {
+				return nil, errors.New("unexpected or conflicting port hopping list")
+			}
+			n["ports"] = value
+		case "mporthopint":
+			if n["type"] != "hysteria2" {
+				return nil, errors.New("port hopping interval requires Hysteria2")
+			}
+			n["hop-interval"] = strings.TrimSuffix(value, "s")
 		case "type", "network":
 			n["network"] = value
 		case "security":
@@ -567,6 +623,20 @@ func decodeVMessObject(m map[string]any) (map[string]any, error) {
 	if aid := value("aid"); aid != "" {
 		n["alterId"] = aid
 	}
+	for _, fields := range [][2]string{{"vmess-aead", "aead"}, {"tfo", "tcp_fast_open"}} {
+		for _, key := range fields {
+			if raw, exists := m[key]; exists {
+				if _, duplicate := n[fields[0]]; duplicate {
+					return nil, fmt.Errorf("multiple aliases for %s in VMess link", fields[0])
+				}
+				enabled, err := subscriptionBool(fmt.Sprint(raw))
+				if err != nil {
+					return nil, fmt.Errorf("invalid %s in VMess link", key)
+				}
+				n[fields[0]] = enabled
+			}
+		}
+	}
 	switch value("tls") {
 	case "", "none":
 	case "tls":
@@ -733,9 +803,7 @@ func decodeQuantumultNode(line string) (map[string]any, error) {
 			case "tls-verification":
 				n["skip-cert-verify"] = !b
 			case "fast-open":
-				if b {
-					return nil, errors.New("TCP Fast Open is unavailable")
-				}
+				n["tfo"] = b
 			}
 		case "tls-cert-sha256":
 			n["tls-cert-sha256"] = v
@@ -745,10 +813,10 @@ func decodeQuantumultNode(line string) (map[string]any, error) {
 		case "vless-flow":
 			n["flow"] = v
 		case "aead":
-			b, e := subscriptionBool(v)
-			if e != nil || !b {
-				return nil, errors.New("unsupported legacy VMess authentication")
+			if k != "vmess" {
+				return nil, errors.New("aead requires VMess")
 			}
+			n["vmess-aead"] = v
 		default:
 			return nil, errors.New("unsupported Quantumult X option")
 		}

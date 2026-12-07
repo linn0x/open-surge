@@ -1,9 +1,10 @@
-"""Verify the locally built app's pinned route-helper and core identities offline."""
+"""Verify the app's pinned helpers and optionally its system extension's release eligibility."""
+import argparse
 import hashlib
 from pathlib import Path
+import plistlib
 import re
 import subprocess
-import sys
 
 
 def run(*args):
@@ -11,9 +12,61 @@ def run(*args):
                           stderr=subprocess.STDOUT).stdout
 
 
+def verify_distribution(app):
+    host_id = "net.opensurge.mac"
+    extension_id = host_id + ".proxy-extension"
+    extension = app / "Contents" / "Library" / "SystemExtensions" / (extension_id + ".systemextension")
+    if not extension.is_dir():
+        raise SystemExit(f"System extension missing from {app}.")
+    host = run("/usr/bin/codesign", "-dvv", str(app))
+    team = re.search(r"^TeamIdentifier=([A-Z0-9]{10})$", host, re.M)
+    if not team:
+        raise SystemExit(f"Developer ID signing team missing from {app}.")
+    bundles = [(app, host_id), (extension, extension_id)]
+    version = int(plistlib.loads((app / "Contents/Info.plist").read_bytes())["CFBundleVersion"])
+    if version >= 10:
+        helper_id = host_id + ".system-proxy-helper"
+        helper_rel = "Contents/MacOS/OpenSurgeProxyHelper"
+        daemon = app / "Contents/Library/LaunchDaemons" / (helper_id + ".plist")
+        spec = plistlib.loads(daemon.read_bytes())
+        if (spec.get("BundleProgram") != helper_rel or spec.get("Label") != helper_id
+                or spec.get("MachServices") != {helper_id: True}):
+            raise ValueError("System Proxy helper launch configuration does not match the packaged service")
+        bundles.append((app / helper_rel, helper_id))
+        providers = plistlib.loads((extension / "Contents/Info.plist").read_bytes())["NetworkExtension"]["NEProviderClasses"]
+        if not all(providers.get(p) for p in ("com.apple.networkextension.dns-proxy",
+                                               "com.apple.networkextension.app-proxy")):
+            raise ValueError("Transparent proxy or DNS proxy provider missing from the extension")
+        required = {"dns-proxy-systemextension", "app-proxy-provider-systemextension"}
+        for bundle in (app, extension):
+            signed = subprocess.check_output(["/usr/bin/codesign", "-d", "--xml", "--entitlements", "-", bundle],
+                                             stderr=subprocess.DEVNULL)
+            actual = plistlib.loads(signed).get("com.apple.developer.networking.networkextension", [])
+            if not required.issubset(actual):
+                raise ValueError(f"Missing Enhanced Mode entitlement on {bundle}")
+    for bundle, identifier in bundles:
+        requirement = (f'identifier "{identifier}" and anchor apple generic and '
+                       f'certificate leaf[subject.OU] = "{team[1]}" and '
+                       'certificate leaf[field.1.2.840.113635.100.6.1.13] exists')
+        try:
+            run("/usr/bin/codesign", "--verify", "--strict", "-R=" + requirement, str(bundle))
+        except subprocess.CalledProcessError as error:
+            raise SystemExit(f"Developer ID signature verification failed for {bundle}: {error.stdout.strip()}")
+        try:
+            run("/usr/bin/codesign", "--verify", "--strict", "-R=notarized", str(bundle))
+        except subprocess.CalledProcessError as error:
+            raise SystemExit(f"Apple notarization could not be verified for {bundle}: {error.stdout.strip()}")
+    print("Developer ID signatures and Apple notarization verified for the app and system extension.")
+
+
 def main():
-    app = (Path(sys.argv[1]) if len(sys.argv) == 2 else
-           Path(__file__).resolve().parents[1] / "build" / "Open Surge.app")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("app", type=Path, nargs="?",
+                        default=Path(__file__).resolve().parents[1] / "build" / "Open Surge.app")
+    parser.add_argument("--distribution", action="store_true",
+                        help="also require Developer ID signatures and Apple notarization for Enhanced Mode")
+    args = parser.parse_args()
+    app = args.app
     bin_dir = app / "Contents" / "MacOS"
     host = bin_dir / "OpenSurge"
     run("/usr/bin/codesign", "--verify", "--deep", "--strict", str(app))
@@ -35,6 +88,8 @@ def main():
         raise ValueError("the packaged route helper or core differs from its pinned identity")
     run(str(helper), "-check", "-hosts", "203.0.113.10,198.51.100.8", "-egress", "en0")
     print("Bundle signatures, pinned route identities and offline route plan verified.")
+    if args.distribution:
+        verify_distribution(app)
 
 
 if __name__ == "__main__":

@@ -58,6 +58,10 @@ extension Profile {
         let opt = String(option[..<split]).trimmingCharacters(in: .whitespaces)
         let val = unquotePolicyValue(option[option.index(after: split)...].trimmingCharacters(in: .whitespaces))
         switch opt {
+        case "tfo",
+             "vmess-aead" where kind == "vmess":
+          guard let flag = Bool(val.lowercased()) else { throw fail("Expected true or false for " + opt + ".") }
+          proxy[opt] = flag
         case "vmess-alter-id" where kind == "vmess":
           guard let id = Int32(val), id >= 0 else { throw fail("Invalid VMess alter ID.") }
           proxy["alterId"] = Int(id)
@@ -67,6 +71,20 @@ extension Profile {
         case "username" where ["vmess", "vless"].contains(kind): proxy["uuid"] = val
         case "sni" where ["vmess", "vless"].contains(kind): proxy["servername"] = val
         case "username", "password", "sni": proxy[opt] = val
+        case "ip-version":
+          guard ["dual", "v4-only", "v6-only", "prefer-v4", "prefer-v6"].contains(val) else {
+            throw fail("Invalid ip-version.")
+          }
+          proxy[opt] = val
+        case "test-url":
+          guard let url = URL(string: val), ["http", "https"].contains(url.scheme?.lowercased()),
+                url.host?.isEmpty == false else { throw fail("Expected an HTTP(S) test-url.") }
+          proxy[opt] = url.absoluteString
+        case "test-timeout":
+          guard let seconds = validTestTimeout(val) else {
+            throw fail("Invalid test-timeout. Expected a nonnegative number of seconds.")
+          }
+          proxy[opt] = seconds
         case "server-fingerprint" where kind == "ssh", "private-key" where kind == "ssh": proxy[opt] = val
         case "uuid" where kind == "tuic-v5": proxy["uuid"] = val
         case "token" where kind == "tuic": proxy["token"] = val
@@ -91,6 +109,13 @@ extension Profile {
           "upload-bandwidth" where kind == "hysteria2":
           guard let n = Int(val), n > 0 else { throw fail("Invalid bandwidth.") }
           proxy[opt == "download-bandwidth" ? "down" : "up"] = String(n) + " Mbps"
+        case "port-hopping" where kind == "hysteria2":
+          proxy[opt] = try hoppingPorts(val, line: line)
+        case "port-hopping-interval" where kind == "hysteria2":
+          guard let seconds = UInt64(val), seconds <= UInt64(Int64.max / 1_000_000_000) else {
+            throw fail("Invalid port-hopping-interval. Expected a nonnegative number of whole seconds.")
+          }
+          proxy[opt] = Int(seconds)
         case "max-streams" where kind == "h2-connect":
           guard let n = Int(val), n > 0 else { throw fail("max-streams must be positive.") }
           proxy["max-streams"] = n
@@ -157,7 +182,7 @@ extension Profile {
           proxy[opt == "udp-relay" ? "udp" : opt] = flag
         case "server-cert-fingerprint-sha256", "client-cert":
           throw fail("Unsupported transport option " + opt)
-        case "vmess-aead", "tfo", "ecn", "test-url", "interface", "no-error-alert",
+        case "vmess-aead", "ecn", "interface", "no-error-alert",
              "udp-relay-mode", "congestion-controller", "port-hopping",
              "block-quic", "fast-open", "tls13", "reuse",
              "hybrid":
@@ -172,6 +197,19 @@ extension Profile {
         positional += 1
       } else {
         throw fail("Invalid proxy parameter.")
+      }
+    }
+    if proxy["port-hopping"] != nil && proxy["dialer-proxy"] != nil {
+      throw fail("Port hopping cannot be used with the underlying proxy.")
+    }
+    if proxy["vmess-aead"] as? Bool == true, let alterID = proxy["alterId"] as? Int, alterID > 0 {
+      throw fail("vmess-aead=true cannot be combined with a positive vmess-alter-id.")
+    }
+    if proxy["tfo"] as? Bool == true {
+      if ["hysteria2", "tuic", "tuic-v5"].contains(kind) {
+        warnings.append("Line \(line): Proxy '\(key)' uses QUIC over UDP. TCP Fast Open applies only to TCP connections.")
+      } else if proxy["dialer-proxy"] != nil {
+        warnings.append("Line \(line): Proxy '\(key)' uses an underlying proxy. Set tfo on the proxy that opens the TCP connection.")
       }
     }
     let ws = proxy["ws"] as? Bool == true
@@ -216,6 +254,21 @@ extension Profile {
   private static func unquotePolicyValue(_ text: String) -> String {
     guard text.count >= 2, text.first == "\"", text.last == "\"" else { return text }
     return String(text.dropFirst().dropLast())
+  }
+
+  private static func hoppingPorts(_ value: String, line: Int) throws -> String {
+    var ports = value.components(separatedBy: ";")
+    if ports.last == "" { ports.removeLast() }
+    let invalid = ProfileLineError(line: line, reason: "Invalid port-hopping. Expected ports or ascending port ranges separated by semicolons.")
+    guard !ports.isEmpty else { throw invalid }
+    return try ports.map { part in
+      let bounds = part.components(separatedBy: "-")
+      guard bounds.count <= 2,
+            let first = UInt16(bounds[0].trimmingCharacters(in: .whitespaces)), first > 0 else { throw invalid }
+      if bounds.count == 1 { return String(first) }
+      guard let last = UInt16(bounds[1].trimmingCharacters(in: .whitespaces)), first <= last else { throw invalid }
+      return "\(first)-\(last)"
+    }.joined(separator: ";")
   }
 
   private static func transportHeaders(_ text: String, line: Int) throws -> [String: String] {

@@ -35,6 +35,8 @@ private final class FlowSession {
 final class OpenSurgeTransparentProvider: NETransparentProxyProvider {
   private var port: UInt16 = 0
   private var flowToken: String?
+  private var dnsLease: SOCKSFlow?
+  private var leaseReady = false
   private var sessions: [ObjectIdentifier: FlowSession] = [:]
   private var accepting = false
   private var stopping = false
@@ -86,10 +88,40 @@ final class OpenSurgeTransparentProvider: NETransparentProxyProvider {
         self.flowToken = error == nil ? token : nil
         self.accepting = error == nil
       }
+      let lease = current && error == nil && config.providerConfiguration?["virtualDNS"] as? Bool == true
+        ? try? SOCKSFlow(proxyPort: p) : nil
+      if current {
+        self.dnsLease = lease
+        self.leaseReady = false
+      }
       self.lock.unlock()
+      if let lease {
+        Task {
+          do {
+            try await lease.openDNSLease(token: token)
+            self.setLeaseReady(lease, true)
+            _ = try await lease.read()
+          } catch {}
+          self.setLeaseReady(lease, false)
+          lease.close()
+        }
+      }
       completionHandler(current ? error : CancellationError())
     }
   }
+  private func setLeaseReady(_ lease: SOCKSFlow, _ ready: Bool) {
+    lock.lock()
+    defer { lock.unlock() }
+    if dnsLease === lease { leaseReady = ready }
+  }
+
+  override func handleAppMessage(_ messageData: Data, completionHandler: ((Data?) -> Void)? = nil) {
+    lock.lock()
+    let ready = accepting && leaseReady
+    lock.unlock()
+    completionHandler?(messageData == Data("virtual-dns".utf8) ? Data([ready ? 1 : 0]) : nil)
+  }
+
   override func stopProxy(
     with reason: NEProviderStopReason, completionHandler: @escaping () -> Void
   ) {
@@ -103,9 +135,13 @@ final class OpenSurgeTransparentProvider: NETransparentProxyProvider {
     stopping = true
     accepting = false
     flowToken = nil
+    let lease = dnsLease
+    dnsLease = nil
+    leaseReady = false
     let active = Array(sessions.values)
     sessions.removeAll()
     lock.unlock()
+    lease?.close()
     for session in active { session.close() }
     lock.lock()
     stopping = false
@@ -126,7 +162,7 @@ final class OpenSurgeTransparentProvider: NETransparentProxyProvider {
     // must reach upstreams without entering their own proxy a second time.
     if [
       "net.opensurge.mac", "net.opensurge.mac.core", "net.opensurge.mac.debug",
-      "net.opensurge.mac.proxy-extension", "net.opensurge.mac.snell",
+      "net.opensurge.mac.proxy-extension", "net.opensurge.mac.snell", "net.opensurge.mac.xray",
     ].contains(source) {
       return false
     }
@@ -192,7 +228,8 @@ final class OpenSurgeTransparentProvider: NETransparentProxyProvider {
   private func forwardTCP(_ flow: NEAppProxyTCPFlow, _ session: FlowSession,
                           _ authentication: EnhancedFlowAuthentication) async throws {
     let relay = session.relay
-    try await relay.open(destination: endpoint(flow.remoteEndpoint as? NWHostEndpoint), authentication: authentication)
+    try await relay.open(destination: endpoint(flow.remoteEndpoint as? NWHostEndpoint),
+                         authentication: authentication, remoteHostname: flow.remoteHostname)
     try await session.open()
     try await withThrowingTaskGroup(of: Void.self) { group in
       group.addTask {

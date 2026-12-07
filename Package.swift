@@ -6,7 +6,9 @@ let package = Package(
   targets: [
     .target(name: "FlowTransport"),
     .executableTarget(name: "OpenSurgeProxyExtension", dependencies: ["FlowTransport"]),
-    .executableTarget(name: "OpenSurge"),
+    .target(name: "SystemProxySupport"),
+    .executableTarget(name: "OpenSurgeProxyHelper", dependencies: ["SystemProxySupport"]),
+    .executableTarget(name: "OpenSurge", dependencies: ["SystemProxySupport"]),
     .executableTarget(name: "ScriptRuntime"),
-    .testTarget(name: "OpenSurgeTests", dependencies: ["OpenSurge","FlowTransport"])
+    .testTarget(name: "OpenSurgeTests", dependencies: ["OpenSurge","FlowTransport","SystemProxySupport"])
   ])

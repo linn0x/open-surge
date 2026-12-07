@@ -61,7 +61,7 @@ func (c *CoreConfig) retestGroup(ctx context.Context, name string, selected map[
 	if !ok || g.Type == "select" {
 		return nil, errors.New("unknown automatic group")
 	}
-	results := c.probeGroup(ctx, g, g.Proxies, g.URL, selected)
+	results := c.probeGroup(ctx, g, g.Proxies, probeOptions{}, selected)
 	available := []string{}
 	for _, member := range g.Proxies {
 		if delay, ok := results[member]; ok && delay >= 0 {

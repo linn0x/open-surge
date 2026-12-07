@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -227,6 +228,13 @@ func checkVLESSProfileRoundTrip(t *testing.T, rows []string, expected map[string
 		t.Fatal(err)
 	}
 	bin := write("OpenSurge", app, 0700)
+	if runtime.GOOS == "darwin" {
+		// The standalone parser fixture has no app bundle or provisioning
+		// profile for the distribution executable's system-extension entitlements.
+		if output, err := exec.Command("/usr/bin/codesign", "--force", "--sign", "-", bin).CombinedOutput(); err != nil {
+			t.Fatalf("sign standalone parser fixture: %v: %s", err, output)
+		}
+	}
 	write("modules.json", []byte(`{"entries":[]}`), 0600)
 	profile := write("matrix.conf", []byte("[Proxy]\n"+strings.Join(rows, "\n")+"\n[Rule]\nFINAL,DIRECT\n"), 0600)
 	if err := os.Symlink(filepath.Join(helpers, "debug-proxy"), filepath.Join(dir, "debug-proxy")); err != nil {

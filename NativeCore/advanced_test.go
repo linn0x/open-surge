@@ -302,6 +302,30 @@ func TestAdvancedWireRoundTrip(t *testing.T) {
 					checkCancelledTUICHandshake(t, ctx, p)
 				})
 			}
+			t.Run("ipv4-only-hostname", func(t *testing.T) {
+				node := p
+				node.Name, node.Server, node.IPVersion = "peer", "quic-node.invalid", "v4-only"
+				cfg := routingFixture(t, map[string]any{
+					"proxies": []PolicyConfig{node}, "hosts": map[string]string{node.Server: "::1,127.0.0.1"},
+				})
+				defer cfg.advancedSessions.retire()
+				deadline, stop := context.WithTimeout(ctx, 4*time.Second)
+				defer stop()
+				conn, err := cfg.Dial(deadline, "tcp", "remote.invalid:1234", node.Name)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer conn.Close()
+				end, _ := deadline.Deadline()
+				_ = conn.SetDeadline(end)
+				if _, err := conn.Write([]byte("echo")); err != nil {
+					t.Fatal(err)
+				}
+				var reply [4]byte
+				if _, err := io.ReadFull(conn, reply[:]); err != nil || string(reply[:]) != "echo" {
+					t.Fatalf("domain endpoint: %q %v", reply, err)
+				}
+			})
 			for _, network := range []string{"tcp", "udp"} {
 				t.Run(network, func(t *testing.T) {
 					timeout, stop := context.WithTimeout(ctx, 4*time.Second)

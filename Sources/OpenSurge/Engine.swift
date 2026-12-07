@@ -67,6 +67,9 @@ private struct ControllerRejection: LocalizedError {
   @Published private(set) var modules = ModuleCatalog.initial
   private let subscriptionDownload: ((URL) async throws -> String)?
   private let subscriptions: ProfileSubscriptions
+  private var resourceURLs: [URL] {
+    Array(profileSources.values) + profileIncludes + modules.entries.compactMap(\.source)
+  }
   private var subscriptionBodies: [String: String] = [:]
   @Published private(set) var updatingGeoIP = false
   private var geoIPTimer: Task<Void, Never>?
@@ -348,7 +351,8 @@ private struct ControllerRejection: LocalizedError {
       token = profile.httpAPI?.key ?? UUID().uuidString
       guard controller != port else { throw AppError("Choose separate ports for the API and the proxy.") }
       try save(
-        try profile.config(port: port, controller: controller, secret: token, mode: mode, profileDirectory: profiles.directory),
+        try profile.config(port: port, controller: controller, secret: token, mode: mode,
+                           profileDirectory: profiles.directory, resourceURLs: resourceURLs),
         to: "engine.json")
       guard FileManager.default.isExecutableFile(atPath: binary.path) else {
         throw AppError("Build and run the bundled Open Surge.app.")
@@ -799,7 +803,8 @@ private struct ControllerRejection: LocalizedError {
     let validationPort = candidate.httpAPI?.port ?? 0
     let config = try candidate.config(
       port: port, controller: active ? controller : validationPort,
-      secret: active ? token : (candidate.httpAPI?.key ?? UUID().uuidString), mode: mode, profileDirectory: profiles.directory)
+      secret: active ? token : (candidate.httpAPI?.key ?? UUID().uuidString), mode: mode,
+      profileDirectory: profiles.directory, resourceURLs: resourceURLs)
     let coreExecutable = binary
     let debugExecutable = debugBinary
     try await Task.detached {
@@ -831,24 +836,26 @@ private struct ControllerRejection: LocalizedError {
       } catch { self.error = error.localizedDescription }
     }
   }
-  @MainActor func testPolicy(_ name: String) async {
+  @MainActor func measurePolicyLatency(_ name: String) async throws -> Int {
     let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-._~"))
-    guard running, name != "REJECT",
-      let encoded = name.addingPercentEncoding(withAllowedCharacters: allowed)
-    else { return }
+    guard let encoded = name.addingPercentEncoding(withAllowedCharacters: allowed) else {
+      throw AppError("Invalid policy name.")
+    }
+    let smart = profile.groups.first { $0["name"] as? String == name && $0["type"] as? String == "smart" }
+    let budget = Profile.probeRequestBudget(members: smart?["proxies"] as? [String] ?? [name],
+      policies: profile.policies, global: profile.testTimeout, group: smart != nil)
+    let reply = try await api("/proxies/\(encoded)/delay", timeout: budget)
+    guard let delay = reply["delay"] as? Int else { throw AppError("No latency measurement returned.") }
+    return delay
+  }
+  @MainActor func testPolicy(_ name: String) async {
+    guard running, name != "REJECT" else { return }
     let generation = self.generation
     policyLatencies[name] = "Testing…"
-    let rawURL = profile.proxyTestURL.isEmpty ? "http://www.gstatic.com/generate_204" : profile.proxyTestURL
-    let encodedURL = rawURL.addingPercentEncoding(withAllowedCharacters: allowed)
-      ?? "http%3A%2F%2Fwww.gstatic.com%2Fgenerate_204"
     do {
-      let reply = try await api("/proxies/\(encoded)/delay?timeout=5000&url=\(encodedURL)", timeout: 7)
+      let delay = try await measurePolicyLatency(name)
       guard self.generation == generation else { return }
-      if let delay = reply["delay"] as? Int {
-        policyLatencies[name] = "\(delay) ms"
-      } else {
-        policyLatencies[name] = "Failed"
-      }
+      policyLatencies[name] = "\(delay) ms"
     } catch {
       if self.generation == generation {
         policyLatencies[name] = "Failed"
@@ -862,11 +869,11 @@ private struct ControllerRejection: LocalizedError {
       policyLatencies[member] = "Testing…"
     }
     do {
-      // The core probes six members at a time with a four-second per-node deadline.
-      let batches = (members.count + 5) / 6
+      let budget = Profile.probeRequestBudget(members: members, policies: profile.policies,
+        global: profile.testTimeout, group: true)
       let result = try await api(
         "/v1/policy_groups/test", method: "POST", body: ["group_name": name],
-        timeout: 3 + 4 * TimeInterval(batches))
+        timeout: budget)
       guard self.generation == generation else { return }
       if let delays = result["delays"] as? [String: Int] {
         for member in members {

@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 
 	"golang.org/x/net/http/httpguts"
@@ -37,6 +38,11 @@ func readSubscriptionPolicy(f *subscriptionFields, format string) (PolicyConfig,
 		kind = "tuic"
 	}
 	p.Type = kind
+	if kind == "hysteria2" {
+		if err := readSubscriptionHopping(f, &p, format); err != nil {
+			return p, err
+		}
+	}
 	switch kind {
 	case "ss", "socks5", "http", "trojan", "vmess", "vless", "snell", "ssh", "anytls", "hysteria2", "tuic":
 	default:
@@ -81,6 +87,7 @@ func readSubscriptionPolicy(f *subscriptionFields, format string) (PolicyConfig,
 		return p, errors.New("TLS options on a node without TLS")
 	}
 	p.UDP = f.flag("udp")
+	p.TFO = f.flag("tfo", "tcp_fast_open")
 	if format == "sip008" || format == "sing-box" {
 		p.UDP = kind == "ss" || kind == "socks5"
 	}
@@ -90,12 +97,28 @@ func readSubscriptionPolicy(f *subscriptionFields, format string) (PolicyConfig,
 			delete(f.data, k)
 		}
 	}
-	for _, k := range []string{"tfo", "mptcp", "tcp_fast_open", "tcp_multi_path", "udp-over-tcp", "udp_over_tcp", "packet-addr", "xudp", "ipflow", "ip6flow", "disable-sni", "reduce-rtt", "udp_over_stream", "zero_rtt_handshake"} {
+	for _, k := range []string{"mptcp", "tcp_multi_path", "udp-over-tcp", "udp_over_tcp", "packet-addr", "xudp", "ipflow", "ip6flow", "disable-sni", "reduce-rtt", "udp_over_stream", "zero_rtt_handshake"} {
 		if v, ok := f.data[k]; ok && (strings.EqualFold(fmt.Sprint(v), "false") || fmt.Sprint(v) == "0") {
 			delete(f.data, k)
 		}
 	}
-	if ipVersion := fmt.Sprint(f.data["ip-version"]); ipVersion == "dual" {
+	if format == "clash" {
+		switch f.text("ip-version") {
+		case "":
+		case "dual":
+			p.IPVersion = "dual"
+		case "ipv4":
+			p.IPVersion = "v4-only"
+		case "ipv6":
+			p.IPVersion = "v6-only"
+		case "ipv4-prefer":
+			p.IPVersion = "prefer-v4"
+		case "ipv6-prefer":
+			p.IPVersion = "prefer-v6"
+		default:
+			return p, errors.New("invalid Mihomo ip-version")
+		}
+	} else if f.data["ip-version"] == "dual" {
 		delete(f.data, "ip-version")
 	}
 	if format == "sing-box" {
@@ -162,6 +185,13 @@ func readSubscriptionPolicy(f *subscriptionFields, format string) (PolicyConfig,
 			if p.AlterID > 2147483647 {
 				return p, errors.New("invalid VMess alter ID")
 			}
+			if _, present := f.data["vmess-aead"]; present {
+				aead, err := subscriptionBool(f.text("vmess-aead"))
+				if err != nil {
+					return p, errors.New("invalid vmess-aead")
+				}
+				p.VMessAEAD = &aead
+			}
 		} else {
 			p.Flow = f.text("flow")
 			if v := f.text("encryption"); v != "" && v != "none" {
@@ -220,6 +250,56 @@ func readSubscriptionPolicy(f *subscriptionFields, format string) (PolicyConfig,
 		return p, errors.New("VLESS Vision requires a TCP transport")
 	}
 	return p, nil
+}
+
+func readSubscriptionHopping(f *subscriptionFields, p *PolicyConfig, format string) error {
+	if format == "sing-box" {
+		ports := f.list("server_ports")
+		for i, port := range ports {
+			if port == "" || strings.ContainsAny(port, ";,/-") {
+				return errors.New("invalid sing-box server_ports entry")
+			}
+			first, last, isRange := strings.Cut(port, ":")
+			if isRange {
+				if last == "" {
+					last = "65535"
+				}
+				if first == last {
+					ports[i] = first
+				} else {
+					ports[i] = first + "-" + last
+				}
+			}
+		}
+		p.PortHopping = strings.Join(ports, ";")
+		seconds := func(key string) int {
+			value := f.text(key)
+			if value == "" {
+				return 0
+			}
+			d, err := time.ParseDuration(value)
+			if err != nil || d < 0 || d%time.Second != 0 {
+				f.bad(key)
+				return 0
+			}
+			return int(d / time.Second)
+		}
+		p.PortHoppingInterval = seconds("hop_interval")
+		intervalMax := seconds("hop_interval_max")
+		if intervalMax != 0 && intervalMax != p.PortHoppingInterval && !(p.PortHoppingInterval == 0 && intervalMax == 30) {
+			return errors.New("a randomized port hopping interval cannot be represented")
+		}
+	} else {
+		p.PortHopping = strings.ReplaceAll(strings.ReplaceAll(f.text("ports"), ",", ";"), "/", ";")
+		p.PortHoppingInterval = f.number("hop-interval")
+	}
+	if p.Port == 0 && p.PortHopping != "" {
+		// Surge requires a positional port even when its hopping list takes precedence.
+		first, _, _ := strings.Cut(p.PortHopping, ";")
+		low, _, _ := strings.Cut(first, "-")
+		p.Port, _ = strconv.Atoi(strings.TrimSpace(low))
+	}
+	return f.err
 }
 
 func singBoxSubscriptionTLS(f *subscriptionFields, p *PolicyConfig) error {
@@ -413,6 +493,10 @@ func subscriptionLine(p PolicyConfig) (string, error) {
 	add("username", p.Username)
 	add("password", p.Password)
 	add("sni", p.SNI)
+	add("ip-version", p.IPVersion)
+	if p.TFO {
+		add("tfo", "true")
+	}
 	switch p.Transport {
 	case "xhttp":
 		add("xhttp", "true")
@@ -466,6 +550,13 @@ func subscriptionLine(p PolicyConfig) (string, error) {
 			add("tls", "true")
 		}
 		add("vless-flow", p.Flow)
+		if kind == "vmess" {
+			aead := p.AlterID == 0
+			if p.VMessAEAD != nil {
+				aead = *p.VMessAEAD
+			}
+			add("vmess-aead", strconv.FormatBool(aead))
+		}
 		if p.AlterID != 0 {
 			add("vmess-alter-id", strconv.Itoa(p.AlterID))
 		}
@@ -479,6 +570,10 @@ func subscriptionLine(p PolicyConfig) (string, error) {
 	case "hysteria2":
 		add("upload-bandwidth", strings.TrimSuffix(p.Up, " Mbps"))
 		add("download-bandwidth", strings.TrimSuffix(p.Down, " Mbps"))
+		add("port-hopping", p.PortHopping)
+		if p.PortHoppingInterval != 0 {
+			add("port-hopping-interval", strconv.Itoa(p.PortHoppingInterval))
+		}
 	case "ssh":
 		add("server-fingerprint", p.ServerFingerprint)
 	case "snell":

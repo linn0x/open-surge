@@ -314,9 +314,12 @@ enum OpenSurgeCLI {
       }
       let groups = try LocalControl.request("/v1/policy_groups", directory: directory)
       let isGroup = forceGroup || groups[name] != nil
+      var body: Object = [isGroup ? "group_name" : "policy_name": name]
+      if let testURL { body["url"] = testURL }
+      if let timeout { body["timeout"] = timeout }
       if isGroup {
         let result = try LocalControl.request(
-          "/v1/policy_groups/test", method: "POST", body: ["group_name": name],
+          "/v1/policy_groups/test", method: "POST", body: body,
           directory: directory, timeout: 20)
         if jsonOutput { return try LocalControl.prettyJSON(result) }
         if let delays = result["delays"] as? [String: Int] {
@@ -330,9 +333,6 @@ enum OpenSurgeCLI {
         }
         return try LocalControl.prettyJSON(result)
       }
-      var body: Object = ["policy_name": name]
-      if let testURL { body["url"] = testURL }
-      if let timeout { body["timeout"] = timeout }
       let result = try LocalControl.request(
         "/v1/policies/test", method: "POST", body: body, directory: directory, timeout: 20)
       if jsonOutput { return try LocalControl.prettyJSON(result) }

@@ -4,9 +4,11 @@ import (
 	"context"
 	"fmt"
 	"hash/fnv"
+	"math"
 	"net"
 	"net/http"
 	"net/netip"
+	"net/url"
 	"path"
 	"path/filepath"
 	"slices"
@@ -17,8 +19,19 @@ import (
 
 type RouteInput struct {
 	Host, SourceIP, Process, SigningID, Network, Protocol string
+	Hostname, SNI                                         string
 	Port, SourcePort, InPort                              int
 }
+
+// Host is the dial target. Hostname is the name macOS associated with that
+// connection. A name from ClientHello is only eligible for extended matching.
+func (in RouteInput) policyHost() string {
+	if in.Hostname != "" {
+		return in.Hostname
+	}
+	return in.Host
+}
+
 type Decision struct {
 	Policy, Leaf, Rule, Payload, Address string
 	Chain                                []string
@@ -64,7 +77,8 @@ func (c *CoreConfig) Decide(ctx context.Context, in RouteInput, mode string, sel
 	case "global":
 		d.Policy, d.Rule = "GLOBAL", "Global"
 	case "rule":
-		state := matchState{in: in, host: normalizedHost(in.Host), snapshot: *c.published.Load(), databases: c.geo.Load()}
+		state := matchState{in: in, host: normalizedHost(in.policyHost()), sni: normalizedHost(in.SNI), snapshot: c.published.Load(), databases: c.geo.Load()}
+		state.in.Host = in.policyHost()
 		if state.in.Protocol == "" {
 			state.in.Protocol = strings.ToUpper(in.Network)
 		}
@@ -105,7 +119,7 @@ func (c *CoreConfig) Decide(ctx context.Context, in RouteInput, mode string, sel
 	default:
 		return d, fmt.Errorf("invalid mode %q", mode)
 	}
-	chain, err := c.ResolvePolicy(ctx, d.Policy, in.Host, selections)
+	chain, err := c.ResolvePolicy(ctx, d.Policy, in.policyHost(), selections)
 	if err != nil {
 		return d, err
 	}
@@ -276,14 +290,70 @@ func (c *CoreConfig) RunHealthChecks(ctx context.Context, selections func() map[
 				if selections != nil {
 					selected = selections()
 				}
-				c.probeGroup(ctx, g, g.Proxies, g.URL, selected)
+				c.probeGroup(ctx, g, g.Proxies, probeOptions{}, selected)
 				timer.Reset(time.Duration(g.Interval) * time.Second)
 			}
 		}(group)
 	}
 }
-func (c *CoreConfig) probePolicy(ctx context.Context, policy, target string, selection map[string]string) (time.Duration, error) {
-	req, err := http.NewRequestWithContext(ctx, "GET", target, nil)
+
+type probeTimeoutKey struct{}
+
+type probeOptions struct {
+	url     string
+	timeout time.Duration
+}
+
+func validProbeURL(raw string) bool {
+	u, err := url.Parse(raw)
+	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Hostname() != ""
+}
+
+func validProbeSeconds(seconds float64) bool {
+	return seconds >= 0 && seconds <= float64(math.MaxInt64/int64(time.Second))
+}
+
+func requestedProbeOptions(raw string, milliseconds int) (probeOptions, error) {
+	if raw != "" && !validProbeURL(raw) {
+		return probeOptions{}, fmt.Errorf("expected an HTTP or HTTPS URL")
+	}
+	if milliseconds < 0 || uint64(milliseconds) > math.MaxInt64/uint64(time.Millisecond) {
+		return probeOptions{}, fmt.Errorf("invalid probe timeout")
+	}
+	return probeOptions{raw, time.Duration(milliseconds) * time.Millisecond}, nil
+}
+
+func (c *CoreConfig) effectiveProbe(policy string, explicit probeOptions, group GroupConfig) probeOptions {
+	p := c.policies[policy]
+	if explicit.url == "" {
+		switch {
+		case p.TestURL != "":
+			explicit.url = p.TestURL
+		case group.URL != "":
+			explicit.url = group.URL
+		default:
+			explicit.url = c.ProxyTestURL
+		}
+	}
+	if explicit.timeout == 0 {
+		switch {
+		case p.TestTimeout > 0:
+			explicit.timeout = time.Duration(p.TestTimeout * float64(time.Second))
+		case c.TestTimeout > 0:
+			explicit.timeout = time.Duration(c.TestTimeout * float64(time.Second))
+		case group.Name != "":
+			explicit.timeout = 4 * time.Second
+		default:
+			explicit.timeout = 5 * time.Second
+		}
+	}
+	return explicit
+}
+
+func (c *CoreConfig) probePolicy(ctx context.Context, policy string, options probeOptions, selection map[string]string, acceptHTTPError bool) (time.Duration, error) {
+	ctx, cancel := context.WithTimeout(context.WithValue(ctx, probeTimeoutKey{}, options.timeout), options.timeout)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodHead, options.url, nil)
 	if err != nil {
 		return 0, err
 	}
@@ -291,7 +361,7 @@ func (c *CoreConfig) probePolicy(ctx context.Context, policy, target string, sel
 	if err != nil {
 		return 0, err
 	}
-	transport := &http.Transport{DisableKeepAlives: true, DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+	transport := &http.Transport{DisableKeepAlives: true, DialContext: func(_ context.Context, network, addr string) (net.Conn, error) {
 		return c.DialSelected(ctx, network, addr, chain[len(chain)-1], selection)
 	}}
 	defer transport.CloseIdleConnections()
@@ -301,7 +371,7 @@ func (c *CoreConfig) probePolicy(ctx context.Context, policy, target string, sel
 		return 0, err
 	}
 	resp.Body.Close()
-	if resp.StatusCode < 200 || resp.StatusCode >= 400 {
+	if !acceptHTTPError && (resp.StatusCode < 200 || resp.StatusCode >= 400) {
 		return 0, fmt.Errorf("probe HTTP %d", resp.StatusCode)
 	}
 	return time.Since(start), nil
@@ -311,16 +381,22 @@ type matchState struct {
 	destinationDNSFailed bool
 	databases            *geoDatabases
 	geo                  geoMatch
-	snapshot             ruleSnapshot
+	snapshot             *ruleSnapshot
 	scriptResults        map[string]bool
 	noResolve            bool
 	in                   RouteInput
 	host                 string
+	sni                  string
+	extended             bool
 	addresses            []netip.Addr
 }
 
 func (c *CoreConfig) match(ctx context.Context, state *matchState, r routeRule) (bool, netip.Addr, error) {
 	in := state.in
+	if r.extended && !state.extended {
+		state.extended = true
+		defer func() { state.extended = false }()
+	}
 	var matched bool
 	var pin netip.Addr
 	switch r.kind {
@@ -336,11 +412,11 @@ func (c *CoreConfig) match(ctx context.Context, state *matchState, r routeRule) 
 	case "MATCH":
 		matched = true
 	case "RULE-SET", "DOMAIN-SET":
-		set := state.snapshot[r.set]
+		set := state.snapshot.sets[r.set]
 		if set == nil {
 			return false, netip.Addr{}, nil
 		}
-		if set.matchesDomain(state.host) {
+		if set.matchesDomain(state.host) || (state.extended && state.sni != "" && set.matchesDomain(state.sni)) {
 			return true, pin, nil
 		}
 		if state.addresses != nil {
@@ -390,16 +466,8 @@ func (c *CoreConfig) match(ctx context.Context, state *matchState, r routeRule) 
 			}
 		}
 		matched = r.kind == "AND"
-	case "DOMAIN":
-		matched = state.host == r.normalized
-	case "DOMAIN-SUFFIX":
-		matched = state.host == r.normalized || strings.HasSuffix(state.host, "."+r.normalized)
-	case "DOMAIN-KEYWORD":
-		matched = strings.Contains(state.host, r.normalized)
-	case "DOMAIN-WILDCARD":
-		matched, _ = path.Match(r.normalized, state.host)
-	case "DOMAIN-REGEX":
-		matched = state.host != "" && r.expression.MatchString(state.host)
+	case "DOMAIN", "DOMAIN-SUFFIX", "DOMAIN-KEYWORD", "DOMAIN-WILDCARD", "DOMAIN-REGEX":
+		matched = r.matchesHost(state.host) || (state.extended && state.sni != "" && r.matchesHost(state.sni))
 	case "HOSTNAME-TYPE":
 		ip, err := netip.ParseAddr(state.host)
 		kind := "DOMAIN"
@@ -471,4 +539,21 @@ func (c *CoreConfig) match(ctx context.Context, state *matchState, r routeRule) 
 		}
 	}
 	return matched, pin, nil
+}
+
+func (r *routeRule) matchesHost(host string) bool {
+	switch r.kind {
+	case "DOMAIN":
+		return host == r.normalized
+	case "DOMAIN-SUFFIX":
+		return host == r.normalized || strings.HasSuffix(host, "."+r.normalized)
+	case "DOMAIN-KEYWORD":
+		return strings.Contains(host, r.normalized)
+	case "DOMAIN-WILDCARD":
+		ok, _ := path.Match(r.normalized, host)
+		return ok
+	case "DOMAIN-REGEX":
+		return host != "" && r.expression.MatchString(host)
+	}
+	return false
 }

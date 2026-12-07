@@ -7,7 +7,6 @@ import (
 	"net"
 	"net.opensurge/core/internal/dhcp"
 	"net/netip"
-	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -24,6 +23,10 @@ import (
 )
 
 type CoreConfig struct {
+	ResourceDNSHosts   []string `json:"resource-dns-hosts"`
+	AlwaysRealIP       []string `json:"always-real-ip"`
+	virtualDNSBypass   map[string]bool
+	virtualDNS         *virtualDNSPool
 	automatic          atomic.Pointer[automaticChoices]
 	SnellServer        snellInbound              `json:"snell-server"`
 	ManagedDevices     map[string]*managedDevice `json:"open-surge-devices"`
@@ -38,6 +41,8 @@ type CoreConfig struct {
 	PortForwarding     []portForward `json:"port-forwarding"`
 	byListener         map[string]portForward
 	Scripts            map[string]*RuleScript `json:"rule-scripts"`
+	ProxyTestURL       string                 `json:"proxy-test-url"`
+	TestTimeout        float64                `json:"test-timeout"`
 	MixedPort          int                    `json:"mixed-port"`
 	BindAddress        string                 `json:"bind-address"`
 	AllowLAN           bool                   `json:"allow-lan"`
@@ -65,6 +70,7 @@ type CoreConfig struct {
 	groupByName      map[string]GroupConfig
 	compiled         []routeRule
 	domainRuns       map[int]*domainRun
+	extendedRules    bool
 	mappings         []hostMapping
 	resolvers        []*net.Resolver
 	dnsCache         *dnsCache
@@ -81,6 +87,11 @@ type CoreConfig struct {
 }
 
 type PolicyConfig struct {
+	TFO                                                                                         bool              `json:"tfo,omitempty"`
+	VMessAEAD                                                                                   *bool             `json:"vmess-aead,omitempty"`
+	TestURL                                                                                     string            `json:"test-url,omitempty"`
+	TestTimeout                                                                                 float64           `json:"test-timeout,omitempty"`
+	IPVersion                                                                                   string            `json:"ip-version,omitempty"`
 	HTTPTransportPath                                                                           string            `json:"http-transport-path"`
 	HTTPTransportHost                                                                           string            `json:"http-transport-host"`
 	HTTPTransportHeaders                                                                        map[string]string `json:"http-transport-headers"`
@@ -94,6 +105,8 @@ type PolicyConfig struct {
 	RealityShortID                                                                              string            `json:"reality-short-id"`
 	RealitySpiderX                                                                              string            `json:"reality-spider-x"`
 	ClientFingerprint                                                                           string            `json:"client-fingerprint"`
+	PortHopping                                                                                 string            `json:"port-hopping,omitempty"`
+	PortHoppingInterval                                                                         int               `json:"port-hopping-interval,omitempty"`
 	SnellMode                                                                                   string            `json:"snell-mode"`
 	Obfs                                                                                        string            `json:"obfs"`
 	ObfsHost                                                                                    string            `json:"obfs-host"`
@@ -146,6 +159,7 @@ type routeRule struct {
 	firstPort, lastPort                    int
 	noResolve                              bool
 	dnsFailed                              bool
+	extended                               bool
 }
 
 func loadConfig(path string) (*CoreConfig, error) {
@@ -164,6 +178,12 @@ func parseConfigInDir(data []byte, directory string) (*CoreConfig, error) {
 	c := &CoreConfig{Mode: "rule", BindAddress: "127.0.0.1", health: make(map[string]map[string]time.Duration)}
 	if err := json.Unmarshal(data, c); err != nil {
 		return nil, err
+	}
+	if c.ProxyTestURL == "" {
+		c.ProxyTestURL = "http://www.gstatic.com/generate_204"
+	}
+	if !validProbeURL(c.ProxyTestURL) || !validProbeSeconds(c.TestTimeout) {
+		return nil, fmt.Errorf("invalid default probe URL or timeout")
 	}
 	policy, err := c.DHCP.Normalized()
 	if err != nil {
@@ -217,6 +237,9 @@ func parseConfigInDir(data []byte, directory string) (*CoreConfig, error) {
 		if p.Server == "" || strings.ContainsAny(p.Server, "\r\n\t /") || p.Port < 1 || p.Port > 65535 {
 			return nil, fmt.Errorf("%s: invalid proxy endpoint", p.Name)
 		}
+		if (p.TestURL != "" && !validProbeURL(p.TestURL)) || !validProbeSeconds(p.TestTimeout) {
+			return nil, fmt.Errorf("%s: invalid test-url or test-timeout", p.Name)
+		}
 		if err := compileOutbound(&p); err != nil {
 			return nil, fmt.Errorf("%s: %w", p.Name, err)
 		}
@@ -241,15 +264,14 @@ func parseConfigInDir(data []byte, directory string) (*CoreConfig, error) {
 			}
 			c.smartGroups[g.Name] = sg
 			g.Interval = 300
-			if g.URL == "" {
-				g.URL = "http://www.gstatic.com/generate_204"
-			}
 		} else if g.Priority != "" || g.Evaluate {
 			return nil, fmt.Errorf("smart-only parameters on group %s", g.Name)
 		}
 		if g.Type != "select" {
-			u, err := url.Parse(g.URL)
-			if err != nil || u.Hostname() == "" || (u.Scheme != "http" && u.Scheme != "https") {
+			if g.URL == "" {
+				g.URL = c.ProxyTestURL
+			}
+			if !validProbeURL(g.URL) {
 				return nil, fmt.Errorf("%s: invalid test URL", g.Name)
 			}
 			if g.Interval == 0 {
@@ -331,15 +353,17 @@ func parseConfigInDir(data []byte, directory string) (*CoreConfig, error) {
 			return nil, fmt.Errorf("rule %d: %w", i+1, err)
 		}
 		c.compiled = append(c.compiled, r)
+		c.extendedRules = c.extendedRules || r.usesExtendedHost()
 	}
 	if len(c.compiled) == 0 || c.compiled[len(c.compiled)-1].kind != "MATCH" {
 		return nil, fmt.Errorf("rules must end with MATCH")
 	}
 	c.domainRuns = indexDomainRuns(c.compiled)
-	initial := make(ruleSnapshot, len(c.resources))
+	initial := make(map[*setResource]*setIndex, len(c.resources))
 	for _, resource := range c.resources {
 		initial[resource] = resource.current.Load()
 	}
-	c.published.Store(&initial)
+	c.storeRuleSnapshot(initial)
+	c.prepareVirtualDNSBypass()
 	return c, nil
 }

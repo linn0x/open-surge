@@ -202,7 +202,7 @@ func (r *subscriptionResult) addDocument(root map[string]any) error {
 			return errors.New("unsupported SIP008 version")
 		}
 		r.addList(root["servers"], "sip008")
-	case root["server"] != nil && (root["port"] != nil || root["server_port"] != nil):
+	case root["server"] != nil && (root["port"] != nil || root["server_port"] != nil || root["server_ports"] != nil || root["ports"] != nil):
 		r.addList([]any{root}, "auto")
 	default:
 		return errors.New("no supported subscription node list or proxy providers found")
@@ -237,7 +237,7 @@ func (r *subscriptionResult) addList(value any, format string) {
 			switch {
 			case node["method"] != nil && node["server_port"] != nil && node["type"] == nil:
 				kind = "sip008"
-			case node["server_port"] != nil || node["tag"] != nil:
+			case node["server_port"] != nil || node["server_ports"] != nil || node["tag"] != nil:
 				kind = "sing-box"
 			default:
 				kind = "clash"

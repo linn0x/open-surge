@@ -80,11 +80,26 @@ type setIndex struct {
 	v4, v6                   *cidrTrie
 	v4NoResolve, v6NoResolve *cidrTrie
 	others                   []routeRule
+	extended                 bool
 }
 
 // A routing decision reads one immutable collection, including when a logical
 // predicate references the same set repeatedly on opposite sides of NOT.
-type ruleSnapshot map[*setResource]*setIndex
+type ruleSnapshot struct {
+	sets     map[*setResource]*setIndex
+	needsSNI bool
+}
+
+func (c *CoreConfig) storeRuleSnapshot(sets map[*setResource]*setIndex) {
+	needsSNI := c.extendedRules
+	for _, index := range sets {
+		if index != nil && index.extended {
+			needsSNI = true
+			break
+		}
+	}
+	c.published.Store(&ruleSnapshot{sets: sets, needsSNI: needsSNI})
+}
 
 func (c *CoreConfig) publishRules(resource *setResource) {
 	c.mu.Lock()
@@ -92,9 +107,9 @@ func (c *CoreConfig) publishRules(resource *setResource) {
 	if c.retired {
 		return
 	}
-	next := maps.Clone(*c.published.Load())
+	next := maps.Clone(c.published.Load().sets)
 	next[resource] = resource.current.Load()
-	c.published.Store(&next)
+	c.storeRuleSnapshot(next)
 }
 
 func (c *CoreConfig) retireRules() {
@@ -310,6 +325,15 @@ func (r *setResource) parseSet(stream io.Reader, inline bool) (*setIndex, error)
 			continue
 		}
 		valid = true
+		if pred.usesExtendedHost() {
+			idx.extended = true
+			// Keep the flag with this entry. The plain-domain index also serves
+			// rules which must ignore SNI.
+			if pred.kind == "DOMAIN" || pred.kind == "DOMAIN-SUFFIX" {
+				idx.others = append(idx.others, pred)
+				continue
+			}
+		}
 		switch pred.kind {
 		case "DOMAIN":
 			idx.exact[pred.normalized] = struct{}{}

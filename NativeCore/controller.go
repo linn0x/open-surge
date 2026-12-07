@@ -1,15 +1,12 @@
 package main
 
 import (
-	"context"
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"io"
 	"maps"
-	"net"
 	"net/http"
-	"net/url"
 	"slices"
 	"sort"
 	"strconv"
@@ -283,20 +280,27 @@ func (r *Runtime) setMode(w http.ResponseWriter, req *http.Request) {
 }
 func (r *Runtime) probe(w http.ResponseWriter, req *http.Request) {
 	q := req.URL.Query()
-	target, err := url.Parse(q.Get("url"))
-	if err != nil || target.Hostname() == "" || target.Scheme != "http" && target.Scheme != "https" {
-		bad(w, errors.New("expected an HTTP or HTTPS URL"))
+	timeout, err := strconv.Atoi(q.Get("timeout"))
+	if q.Get("timeout") != "" && err != nil {
+		bad(w, errors.New("invalid probe timeout"))
 		return
 	}
-	timeout, _ := strconv.Atoi(q.Get("timeout"))
-	if timeout <= 0 || timeout > 30000 {
-		timeout = 5000
+	r.writePolicyProbe(w, req, req.PathValue("policy"), q.Get("url"), timeout, true)
+}
+
+func (r *Runtime) writePolicyProbe(w http.ResponseWriter, req *http.Request, policy, rawURL string, timeout int, acceptHTTPError bool) {
+	options, err := requestedProbeOptions(rawURL, timeout)
+	if err != nil {
+		bad(w, err)
+		return
 	}
-	ctx, cancel := context.WithTimeout(req.Context(), time.Duration(timeout)*time.Millisecond)
-	defer cancel()
 	c, _, sel := r.snapshot()
-	if g := c.groupByName[req.PathValue("policy")]; g.Type == "smart" {
-		results := c.probeGroup(ctx, g, g.Proxies, target.String(), sel)
+	if !c.knownChoice(policy) && policy != "GLOBAL" && !isRejectPolicy(policy) && !devicePolicy(policy) {
+		bad(w, errors.New("unknown policy"))
+		return
+	}
+	if g := c.groupByName[policy]; g.Type == "smart" {
+		results := c.probeGroup(req.Context(), g, g.Proxies, options, sel)
 		best := time.Duration(-1)
 		for _, delay := range results {
 			if delay >= 0 && (best < 0 || delay < best) {
@@ -310,26 +314,10 @@ func (r *Runtime) probe(w http.ResponseWriter, req *http.Request) {
 		reply(w, 200, object{"delay": max(int64(1), best.Milliseconds())})
 		return
 	}
-	chain, err := c.ResolvePolicy(ctx, req.PathValue("policy"), target.Hostname(), sel)
-	if err != nil || len(chain) == 0 {
-		bad(w, errors.New("unknown or unavailable policy"))
-		return
-	}
-	tr := &http.Transport{DisableKeepAlives: true, DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
-		return c.DialSelected(ctx, network, address, chain[len(chain)-1], sel)
-	}}
-	client := http.Client{Transport: tr, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	outbound, err := http.NewRequestWithContext(ctx, "GET", target.String(), nil)
-	if err != nil {
-		bad(w, err)
-		return
-	}
-	start := time.Now()
-	res, err := client.Do(outbound)
+	elapsed, err := c.probePolicy(req.Context(), policy, c.effectiveProbe(policy, options, GroupConfig{}), sel, acceptHTTPError)
 	if err != nil {
 		reply(w, 502, object{"message": err.Error()})
 		return
 	}
-	res.Body.Close()
-	reply(w, 200, object{"delay": max(1, time.Since(start).Milliseconds())})
+	reply(w, 200, object{"delay": max(int64(1), elapsed.Milliseconds())})
 }

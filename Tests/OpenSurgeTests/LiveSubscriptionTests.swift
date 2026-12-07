@@ -119,7 +119,14 @@ private final class SubscriptionPeers {
     let served = temp.appendingPathComponent("country.mmdb")
     try fixture.write(to: served)
     let url = URL(string: "http://127.0.0.1:\(peers.origin)/geo/Country.mmdb")!
-    let source = peers.general + "geoip-maxmind-url = \(url.absoluteString)\ndisable-geoip-db-auto-update = true\n[Rule]\nGEOIP,US,REJECT,no-resolve\nFINAL,REJECT-DROP"
+    let source = peers.general + """
+      geoip-maxmind-url = \(url.absoluteString)
+      disable-geoip-db-auto-update = true
+      [Rule]
+      GEOIP,US,REJECT,no-resolve
+      IP-CIDR,192.0.2.42/32,REJECT-DROP,no-resolve
+      FINAL,REJECT-DROP
+      """
     try await engine.applyBaseProfile(source)
     let database = GeoIPCountryDatabase(folder: engine.folder, source: url)
     func expectRoute(_ policy: String) async throws {
@@ -140,10 +147,18 @@ private final class SubscriptionPeers {
     try await start()
     XCTAssertNil(database.current)
     try await expectRoute("REJECT-DROP")
-    let oldCounters = try await engine.api("/connections")["ruleHits"] as? [Int]
+    // The asynchronous external IP lookup can hit FINAL during the update.
+    // Compare only the country rule and the fixture IP's own fallback rule.
+    func fixtureRuleHits() async throws -> ArraySlice<Int> {
+      let response = try await engine.api("/connections")
+      let hits = try XCTUnwrap(response["ruleHits"] as? [Int])
+      XCTAssertEqual(hits.count, 3)
+      return hits.prefix(2)
+    }
+    let oldCounters = try await fixtureRuleHits()
     try await engine.updateGeoIP()
-    let newCounters = try await engine.api("/connections")["ruleHits"] as? [Int]
-    XCTAssertGreaterThanOrEqual(try XCTUnwrap(oldCounters?.last), 1)
+    let newCounters = try await fixtureRuleHits()
+    XCTAssertGreaterThanOrEqual(try XCTUnwrap(oldCounters.last), 1)
     XCTAssertEqual(newCounters, oldCounters)
     let cached = try XCTUnwrap(database.current)
     XCTAssertEqual(try Data(contentsOf: cached), fixture)

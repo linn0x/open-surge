@@ -73,13 +73,16 @@ struct ProfileSubscriptions {
     let base = try document.parsed()
     var bodies = [String: String]()
     var candidates = [URL: PolicySubscriptionStore.Candidate]()
-    for (spec, url) in try document.resourceURLs(for: base, root: root, origin: origin) {
+    let paths = try document.resourceURLs(for: base, root: root, origin: origin)
+    for (spec, url) in paths {
       if let candidate = candidates[url] ?? PolicySubscriptionStore.cachedCandidate(url, directory: directory) {
         candidates[url] = candidate
         bodies[spec.group] = candidate.text
       }
     }
     var parsed = bodies.isEmpty ? base : try document.parsed(policyResources: bodies)
+    parsed.resourceDNSHosts.formUnion(paths.compactMap { $0.1.host })
+    if let host = origin?.host { parsed.resourceDNSHosts.insert(host) }
     parsed.warnings += SubscriptionImport.warnings(in: document.text)
     return PreparedPolicies(profile: parsed, bodies: bodies, candidates: Array(candidates.values))
   }
@@ -101,6 +104,8 @@ struct ProfileSubscriptions {
     }
     let bodies = Dictionary(uniqueKeysWithValues: paths.compactMap { spec, url in candidates[url].map { (spec.group, $0.text) } })
     var parsed = paths.isEmpty ? base : try document.parsed(policyResources: bodies)
+    parsed.resourceDNSHosts.formUnion(paths.compactMap { $0.1.host })
+    if let host = origin?.host { parsed.resourceDNSHosts.insert(host) }
     parsed.warnings += SubscriptionImport.warnings(in: document.text)
     for (spec, url) in paths {
       if candidates[url]?.warning != nil {

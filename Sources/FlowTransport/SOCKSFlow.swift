@@ -144,10 +144,10 @@ public final class SOCKSFlow: @unchecked Sendable {
     }
     return out
   }
-  private func authenticate(_ authentication: EnhancedFlowAuthentication?) async throws -> Data {
-    let method: UInt8 = authentication == nil ? 0 : 0x80
-    try await send(Data([5, 1, method]), on: connection)
-    guard try await exact(2) == Data([5, method]) else {
+  private func authenticate(_ authentication: EnhancedFlowAuthentication?, methods: [UInt8], remoteHostname: String?) async throws -> Data {
+    try await send(Data([5, UInt8(methods.count)] + methods), on: connection)
+    let response = try await exact(2)
+    guard response.first == 5, let method = response.last, methods.contains(method) else {
       throw FlowError("The local proxy rejected authentication.")
     }
     guard let authentication else { return Data() }
@@ -159,20 +159,32 @@ public final class SOCKSFlow: @unchecked Sendable {
     guard HMAC<SHA256>.isValidAuthenticationCode(challenge.suffix(32),
       authenticating: Data("server".utf8) + transcript, using: key)
     else { throw FlowError("Cannot verify the local enhanced mode session.") }
-    let identity = authentication.identity
+    var identity = authentication.identity
+    if method == 0x81 {
+      identity[identity.startIndex] = 2
+      let name = remoteHostname?.utf8
+      if let name, name.count <= 254 {
+        identity.append(UInt8(name.count))
+        identity.append(contentsOf: name)
+      } else {
+        identity.append(0)
+      }
+    }
     let signature = HMAC<SHA256>.authenticationCode(for: Data("client".utf8) + transcript + identity, using: key)
     try await send(identity + Data(signature), on: connection)
     guard try await exact(2) == Data([1, 0]) else { throw FlowError("The core rejected the flow identity.") }
     return Data(HMAC<SHA256>.authenticationCode(for: Data("udp".utf8) + transcript, using: key).prefix(16))
   }
 
-  public func open(destination: FlowEndpoint?, authentication: EnhancedFlowAuthentication? = nil) async throws {
+  public func open(destination: FlowEndpoint?, authentication: EnhancedFlowAuthentication? = nil,
+                   remoteHostname: String? = nil) async throws {
     let deadline = DispatchWorkItem { [weak self] in self?.close() }
     queue.asyncAfter(deadline: .now() + 8, execute: deadline)
     defer { deadline.cancel() }
     connection.start(queue: queue)
     do {
-      let datagramTag = try await authenticate(authentication)
+      let methods: [UInt8] = authentication == nil ? [0] : (destination != nil ? [0x81, 0x80] : [0x80])
+      let datagramTag = try await authenticate(authentication, methods: methods, remoteHostname: remoteHostname)
       let target = destination ?? FlowEndpoint("0.0.0.0", 0)
       var command = Data([5, destination == nil ? 3 : 1, 0])
       try target.appendWire(to: &command)
@@ -209,6 +221,39 @@ public final class SOCKSFlow: @unchecked Sendable {
       throw error
     }
   }
+  /// The core issues virtual DNS answers only while an active transparent
+  /// provider holds this authenticated connection. Process death closes it.
+  public func openDNSLease(token: String) async throws {
+    let auth = try EnhancedFlowAuthentication(token: token, sourceAppAuditToken: nil, signingIdentifier: "")
+    let deadline = DispatchWorkItem { [weak self] in self?.close() }
+    queue.asyncAfter(deadline: .now() + 2, execute: deadline)
+    defer { deadline.cancel() }
+    connection.start(queue: queue)
+    _ = try await authenticate(auth, methods: [0x81], remoteHostname: nil)
+    try await send(Data([5, 0xf0, 0, 1, 0, 0, 0, 0, 0, 0]), on: connection)
+    guard try await exact(10) == Data([5, 0, 0, 1, 0, 0, 0, 0, 0, 0]) else {
+      throw FlowError("The local core could not enable virtual DNS.")
+    }
+  }
+
+  /// One query per connection keeps slow or cancelled queries independent.
+  public func rewriteDNS(query: Data, answer: Data, key: Data) async throws -> Data {
+    guard let q = UInt16(exactly: query.count), q >= 12,
+          let a = UInt16(exactly: answer.count), a >= 12 else { return answer }
+    let auth = try EnhancedFlowAuthentication(dnsKey: key)
+    let deadline = DispatchWorkItem { [weak self] in self?.close() }
+    queue.asyncAfter(deadline: .now() + .milliseconds(400), execute: deadline)
+    defer { deadline.cancel(); close() }
+    connection.start(queue: queue)
+    _ = try await authenticate(auth, methods: [0x82], remoteHostname: nil)
+    let lengths = Data([UInt8(q >> 8), UInt8(truncatingIfNeeded: q), UInt8(a >> 8), UInt8(truncatingIfNeeded: a)])
+    try await send(lengths + query + answer, on: connection)
+    let size = try await exact(2)
+    let count = Int(size[size.startIndex]) * 256 + Int(size[size.startIndex + 1])
+    guard count >= 12 else { return answer }
+    return try await exact(count)
+  }
+
   public func write(_ data: Data) async throws { try await send(data, on: connection) }
   public func finishWriting() async throws { try await send(nil, on: connection, end: true) }
   public func read() async throws -> Data { try await receive(1, atMost: 64 * 1024) }
