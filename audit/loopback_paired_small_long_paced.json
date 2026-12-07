@@ -1,0 +1,509 @@
+{
+  "RoundPauseSeconds": 35,
+  "ComparisonSHA256": "fb137c963a97a15b465bddce70b8c2020aa53a8cd052dca42c498781bacef4f8",
+  "DomainRules": 0,
+  "OpenOnly": true,
+  "Label": "paired-small-long-paced",
+  "UTC": "2026-11-23T13:25:24Z",
+  "CoreSHA256": "716810ca204dd5b6c06632a6b3ffb63b733d139506244552cde399b5f9d8f284",
+  "Go": "go1.24.2",
+  "Platform": "darwin/arm64",
+  "VendorMode": "",
+  "VendorRoute": null,
+  "Concurrency": 8,
+  "ShortPerRound": 150,
+  "ConcurrentPerRound": 1200,
+  "BulkPerRound": 24,
+  "Warmup": {
+    "baseline": {
+      "Attempts": 3,
+      "Successes": 3,
+      "OriginRequests": 3,
+      "Seconds": 0.008331708,
+      "P50ms": 3.062583,
+      "P95ms": 3.207667,
+      "RequestsPerSec": 360.07022809728807
+    },
+    "candidate": {
+      "Attempts": 3,
+      "Successes": 3,
+      "OriginRequests": 3,
+      "Seconds": 0.006452667,
+      "P50ms": 2.431667,
+      "P95ms": 2.606416,
+      "RequestsPerSec": 464.92403838598835
+    }
+  },
+  "Rounds": [
+    {
+      "Order": [
+        "baseline",
+        "candidate"
+      ],
+      "Results": {
+        "baseline": {
+          "bulk": {
+            "Attempts": 24,
+            "Successes": 24,
+            "OriginRequests": 24,
+            "Seconds": 0.097197458,
+            "P50ms": 4.016458,
+            "P95ms": 4.257375,
+            "RequestsPerSec": 246.92003776477364,
+            "MiBPerSec": 246.92003776477364
+          },
+          "concurrent": {
+            "Attempts": 1200,
+            "Successes": 1200,
+            "OriginRequests": 1200,
+            "Seconds": 0.607562583,
+            "P50ms": 3.981958,
+            "P95ms": 4.693,
+            "RequestsPerSec": 1975.105172004972
+          },
+          "serial": {
+            "Attempts": 150,
+            "Successes": 150,
+            "OriginRequests": 150,
+            "Seconds": 0.186222166,
+            "P50ms": 0.722666,
+            "P95ms": 3.499875,
+            "RequestsPerSec": 805.4895033279765
+          }
+        },
+        "candidate": {
+          "bulk": {
+            "Attempts": 24,
+            "Successes": 24,
+            "OriginRequests": 24,
+            "Seconds": 0.099315125,
+            "P50ms": 4.013458,
+            "P95ms": 4.282959,
+            "RequestsPerSec": 241.65503492041117,
+            "MiBPerSec": 241.65503492041117
+          },
+          "concurrent": {
+            "Attempts": 1200,
+            "Successes": 1200,
+            "OriginRequests": 1200,
+            "Seconds": 0.614827708,
+            "P50ms": 4.079792,
+            "P95ms": 4.380208,
+            "RequestsPerSec": 1951.7662987303104
+          },
+          "serial": {
+            "Attempts": 150,
+            "Successes": 150,
+            "OriginRequests": 150,
+            "Seconds": 0.109718166,
+            "P50ms": 0.719333,
+            "P95ms": 0.793542,
+            "RequestsPerSec": 1367.1391481334092
+          }
+        }
+      }
+    },
+    {
+      "Order": [
+        "candidate",
+        "baseline"
+      ],
+      "Results": {
+        "baseline": {
+          "bulk": {
+            "Attempts": 24,
+            "Successes": 24,
+            "OriginRequests": 24,
+            "Seconds": 0.096496625,
+            "P50ms": 3.837916,
+            "P95ms": 4.672125,
+            "RequestsPerSec": 248.71336173674467,
+            "MiBPerSec": 248.71336173674467
+          },
+          "concurrent": {
+            "Attempts": 1200,
+            "Successes": 1200,
+            "OriginRequests": 1200,
+            "Seconds": 0.594074375,
+            "P50ms": 3.917833,
+            "P95ms": 4.469208,
+            "RequestsPerSec": 2019.9491014908697
+          },
+          "serial": {
+            "Attempts": 150,
+            "Successes": 150,
+            "OriginRequests": 150,
+            "Seconds": 0.12119075,
+            "P50ms": 0.714375,
+            "P95ms": 1.338459,
+            "RequestsPerSec": 1237.7182251945796
+          }
+        },
+        "candidate": {
+          "bulk": {
+            "Attempts": 24,
+            "Successes": 24,
+            "OriginRequests": 24,
+            "Seconds": 0.118599084,
+            "P50ms": 4.215709,
+            "P95ms": 9.464458,
+            "RequestsPerSec": 202.36243983132283,
+            "MiBPerSec": 202.36243983132283
+          },
+          "concurrent": {
+            "Attempts": 1200,
+            "Successes": 1200,
+            "OriginRequests": 1200,
+            "Seconds": 0.798850958,
+            "P50ms": 4.141666,
+            "P95ms": 11.814917,
+            "RequestsPerSec": 1502.1575526482625
+          },
+          "serial": {
+            "Attempts": 150,
+            "Successes": 150,
+            "OriginRequests": 150,
+            "Seconds": 0.198014666,
+            "P50ms": 0.857625,
+            "P95ms": 3.495584,
+            "RequestsPerSec": 757.5196475598428
+          }
+        }
+      }
+    },
+    {
+      "Order": [
+        "baseline",
+        "candidate"
+      ],
+      "Results": {
+        "baseline": {
+          "bulk": {
+            "Attempts": 24,
+            "Successes": 24,
+            "OriginRequests": 24,
+            "Seconds": 0.120778167,
+            "P50ms": 4.908667,
+            "P95ms": 5.962,
+            "RequestsPerSec": 198.71141114436685,
+            "MiBPerSec": 198.71141114436685
+          },
+          "concurrent": {
+            "Attempts": 1200,
+            "Successes": 1200,
+            "OriginRequests": 1200,
+            "Seconds": 0.697591667,
+            "P50ms": 4.2505,
+            "P95ms": 6.881,
+            "RequestsPerSec": 1720.2040344899935
+          },
+          "serial": {
+            "Attempts": 150,
+            "Successes": 150,
+            "OriginRequests": 150,
+            "Seconds": 0.168230625,
+            "P50ms": 0.914833,
+            "P95ms": 2.085542,
+            "RequestsPerSec": 891.6331375455569
+          }
+        },
+        "candidate": {
+          "bulk": {
+            "Attempts": 24,
+            "Successes": 24,
+            "OriginRequests": 24,
+            "Seconds": 0.122104917,
+            "P50ms": 5.142166,
+            "P95ms": 6.139125,
+            "RequestsPerSec": 196.5522813467045,
+            "MiBPerSec": 196.5522813467045
+          },
+          "concurrent": {
+            "Attempts": 1200,
+            "Successes": 1200,
+            "OriginRequests": 1200,
+            "Seconds": 0.60998925,
+            "P50ms": 3.94625,
+            "P95ms": 4.826625,
+            "RequestsPerSec": 1967.2477834650363
+          },
+          "serial": {
+            "Attempts": 150,
+            "Successes": 150,
+            "OriginRequests": 150,
+            "Seconds": 0.262636792,
+            "P50ms": 0.929625,
+            "P95ms": 7.20775,
+            "RequestsPerSec": 571.1309480204129
+          }
+        }
+      }
+    },
+    {
+      "Order": [
+        "candidate",
+        "baseline"
+      ],
+      "Results": {
+        "baseline": {
+          "bulk": {
+            "Attempts": 24,
+            "Successes": 24,
+            "OriginRequests": 24,
+            "Seconds": 0.096606583,
+            "P50ms": 3.992791,
+            "P95ms": 4.307875,
+            "RequestsPerSec": 248.43027519149499,
+            "MiBPerSec": 248.43027519149499
+          },
+          "concurrent": {
+            "Attempts": 1200,
+            "Successes": 1200,
+            "OriginRequests": 1200,
+            "Seconds": 0.615155167,
+            "P50ms": 4.066875,
+            "P95ms": 4.39675,
+            "RequestsPerSec": 1950.7273357585243
+          },
+          "serial": {
+            "Attempts": 150,
+            "Successes": 150,
+            "OriginRequests": 150,
+            "Seconds": 0.111419584,
+            "P50ms": 0.728333,
+            "P95ms": 0.8555,
+            "RequestsPerSec": 1346.2624308487814
+          }
+        },
+        "candidate": {
+          "bulk": {
+            "Attempts": 24,
+            "Successes": 24,
+            "OriginRequests": 24,
+            "Seconds": 0.101182416,
+            "P50ms": 4.1075,
+            "P95ms": 4.675083,
+            "RequestsPerSec": 237.19536406404845,
+            "MiBPerSec": 237.19536406404845
+          },
+          "concurrent": {
+            "Attempts": 1200,
+            "Successes": 1200,
+            "OriginRequests": 1200,
+            "Seconds": 0.612176708,
+            "P50ms": 4.063625,
+            "P95ms": 4.460958,
+            "RequestsPerSec": 1960.2183231054912
+          },
+          "serial": {
+            "Attempts": 150,
+            "Successes": 150,
+            "OriginRequests": 150,
+            "Seconds": 0.169573917,
+            "P50ms": 0.868167,
+            "P95ms": 2.281792,
+            "RequestsPerSec": 884.5700014112431
+          }
+        }
+      }
+    },
+    {
+      "Order": [
+        "baseline",
+        "candidate"
+      ],
+      "Results": {
+        "baseline": {
+          "bulk": {
+            "Attempts": 24,
+            "Successes": 24,
+            "OriginRequests": 24,
+            "Seconds": 0.100390708,
+            "P50ms": 4.165792,
+            "P95ms": 4.515875,
+            "RequestsPerSec": 239.06595020726422,
+            "MiBPerSec": 239.06595020726422
+          },
+          "concurrent": {
+            "Attempts": 1200,
+            "Successes": 1200,
+            "OriginRequests": 1200,
+            "Seconds": 0.610398375,
+            "P50ms": 4.034,
+            "P95ms": 4.63825,
+            "RequestsPerSec": 1965.9292179472134
+          },
+          "serial": {
+            "Attempts": 150,
+            "Successes": 150,
+            "OriginRequests": 150,
+            "Seconds": 0.165542625,
+            "P50ms": 0.771875,
+            "P95ms": 2.406208,
+            "RequestsPerSec": 906.1110393773205
+          }
+        },
+        "candidate": {
+          "bulk": {
+            "Attempts": 24,
+            "Successes": 24,
+            "OriginRequests": 24,
+            "Seconds": 0.107224167,
+            "P50ms": 4.383333,
+            "P95ms": 5.259458,
+            "RequestsPerSec": 223.83013709959621,
+            "MiBPerSec": 223.83013709959621
+          },
+          "concurrent": {
+            "Attempts": 1200,
+            "Successes": 1200,
+            "OriginRequests": 1200,
+            "Seconds": 0.619216083,
+            "P50ms": 4.086917,
+            "P95ms": 4.751167,
+            "RequestsPerSec": 1937.934160537623
+          },
+          "serial": {
+            "Attempts": 150,
+            "Successes": 150,
+            "OriginRequests": 150,
+            "Seconds": 0.124801875,
+            "P50ms": 0.731416,
+            "P95ms": 1.33875,
+            "RequestsPerSec": 1201.9050194558374
+          }
+        }
+      }
+    },
+    {
+      "Order": [
+        "candidate",
+        "baseline"
+      ],
+      "Results": {
+        "baseline": {
+          "bulk": {
+            "Attempts": 24,
+            "Successes": 24,
+            "OriginRequests": 24,
+            "Seconds": 0.096577,
+            "P50ms": 3.997333,
+            "P95ms": 4.206125,
+            "RequestsPerSec": 248.50637315302816,
+            "MiBPerSec": 248.50637315302816
+          },
+          "concurrent": {
+            "Attempts": 1200,
+            "Successes": 1200,
+            "OriginRequests": 1200,
+            "Seconds": 0.613864084,
+            "P50ms": 4.048666,
+            "P95ms": 4.503083,
+            "RequestsPerSec": 1954.830118388226
+          },
+          "serial": {
+            "Attempts": 150,
+            "Successes": 150,
+            "OriginRequests": 150,
+            "Seconds": 0.115737959,
+            "P50ms": 0.724958,
+            "P95ms": 1.094667,
+            "RequestsPerSec": 1296.0311491236855
+          }
+        },
+        "candidate": {
+          "bulk": {
+            "Attempts": 24,
+            "Successes": 24,
+            "OriginRequests": 24,
+            "Seconds": 0.108080041,
+            "P50ms": 4.08275,
+            "P95ms": 6.7955,
+            "RequestsPerSec": 222.05765077383714,
+            "MiBPerSec": 222.05765077383714
+          },
+          "concurrent": {
+            "Attempts": 1200,
+            "Successes": 1200,
+            "OriginRequests": 1200,
+            "Seconds": 0.631437916,
+            "P50ms": 4.013917,
+            "P95ms": 5.138167,
+            "RequestsPerSec": 1900.4243641270348
+          },
+          "serial": {
+            "Attempts": 150,
+            "Successes": 150,
+            "OriginRequests": 150,
+            "Seconds": 0.146988708,
+            "P50ms": 0.734875,
+            "P95ms": 2.28325,
+            "RequestsPerSec": 1020.4865532936041
+          }
+        }
+      }
+    }
+  ],
+  "Aggregate": {
+    "baseline": {
+      "bulk": {
+        "Attempts": 144,
+        "Successes": 144,
+        "OriginRequests": 144,
+        "Seconds": 0.6080465410000001,
+        "P50ms": 4.046792,
+        "P95ms": 5.198666,
+        "RequestsPerSec": 236.823976933042,
+        "MiBPerSec": 236.823976933042
+      },
+      "concurrent": {
+        "Attempts": 7200,
+        "Successes": 7200,
+        "OriginRequests": 7200,
+        "Seconds": 3.7386462509999996,
+        "P50ms": 4.035959,
+        "P95ms": 4.891667,
+        "RequestsPerSec": 1925.8307731238733
+      },
+      "serial": {
+        "Attempts": 900,
+        "Successes": 900,
+        "OriginRequests": 900,
+        "Seconds": 0.8683437089999999,
+        "P50ms": 0.740917,
+        "P95ms": 2.112459,
+        "RequestsPerSec": 1036.4559455799547
+      }
+    },
+    "candidate": {
+      "bulk": {
+        "Attempts": 144,
+        "Successes": 144,
+        "OriginRequests": 144,
+        "Seconds": 0.65650575,
+        "P50ms": 4.165459,
+        "P95ms": 6.139125,
+        "RequestsPerSec": 219.3430902928116,
+        "MiBPerSec": 219.3430902928116
+      },
+      "concurrent": {
+        "Attempts": 7200,
+        "Successes": 7200,
+        "OriginRequests": 7200,
+        "Seconds": 3.8864986229999996,
+        "P50ms": 4.055458,
+        "P95ms": 5.139625,
+        "RequestsPerSec": 1852.5672329821384
+      },
+      "serial": {
+        "Attempts": 900,
+        "Successes": 900,
+        "OriginRequests": 900,
+        "Seconds": 1.0117341240000002,
+        "P50ms": 0.755958,
+        "P95ms": 2.458583,
+        "RequestsPerSec": 889.5617718632963
+      }
+    }
+  }
+}

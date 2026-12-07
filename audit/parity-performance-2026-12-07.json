@@ -1,0 +1,428 @@
+{
+  "date": "2026-12-07",
+  "coreSHA256": "ee529061a8d82dc78db7364629e13a002b9362cf26e641a2d6e78408d4394f3e",
+  "surge": "6.12.0 (12900)",
+  "platform": "arm64 macOS, local loopback",
+  "method": {
+    "freshHTTP": "Six orders of the three paths, 270 serial and 960 concurrent requests, 48 transfers of 1 MiB per path. The current Surge profile selected DIRECT for both targets.",
+    "encrypted": "Six orders of direct, Review Preview and Parity Preview. 18 transfers of 16 MiB per path per direction. Downloads paced at origin, uploads paced at client, both at 1 Gbit/s.",
+    "ratios": "Reported percentages divide the six-round median Parity Preview throughput by the six-round median of the no-proxy throughput for the same protocol and direction."
+  },
+  "measurements": {
+    "surge-fresh": {
+      "source": "gaps-bench-surge-fresh.json",
+      "core": "ee529061a8d82dc78db7364629e13a002b9362cf26e641a2d6e78408d4394f3e",
+      "comparison": null,
+      "roundMedianMethod": "Unweighted median across six complete block results per path",
+      "rounds": 6,
+      "vendorMode": "rule",
+      "vendorRoute": {
+        "bulk": "DIRECT",
+        "short": "DIRECT"
+      },
+      "peer": null,
+      "metrics": {
+        "serial_P50ms": {
+          "direct": {
+            "roundMedian": 0.3315625,
+            "pooled": 0.301334,
+            "rounds": [
+              0.419958,
+              0.472625,
+              0.4105,
+              0.218334,
+              0.217417,
+              0.252625
+            ],
+            "n": 270
+          },
+          "open": {
+            "roundMedian": 0.565396,
+            "pooled": 0.546917,
+            "rounds": [
+              0.467459,
+              0.798,
+              0.475625,
+              0.852875,
+              0.465166,
+              0.655167
+            ],
+            "n": 270,
+            "medianPairedPctOfDirect": 191.39764604446873,
+            "pctOfDirectRoundMedian": 170.52471253534404
+          },
+          "original": {
+            "roundMedian": 8.3625,
+            "pooled": 8.891625,
+            "rounds": [
+              4.187166,
+              5.811791,
+              6.839292,
+              9.885708,
+              12.021167,
+              13.668917
+            ],
+            "n": 270,
+            "medianPairedPctOfDirect": 3096.9397753313106,
+            "pctOfDirectRoundMedian": 2522.1489161168715
+          }
+        },
+        "serial_P95ms": {
+          "direct": {
+            "roundMedian": 0.7254375,
+            "pooled": 0.765333,
+            "rounds": [
+              1.138875,
+              0.756291,
+              0.767583,
+              0.248292,
+              0.236833,
+              0.694584
+            ],
+            "n": 270
+          },
+          "open": {
+            "roundMedian": 0.9680205,
+            "pooled": 1.394625,
+            "rounds": [
+              0.678375,
+              1.793667,
+              0.611041,
+              1.497459,
+              0.55225,
+              1.257666
+            ],
+            "n": 270,
+            "medianPairedPctOfDirect": 207.12435170762558,
+            "pctOfDirectRoundMedian": 133.43954510209358
+          },
+          "original": {
+            "roundMedian": 10.392854,
+            "pooled": 14.387791,
+            "rounds": [
+              4.895083,
+              6.160875,
+              7.947125,
+              12.838583,
+              14.399208,
+              15.213917
+            ],
+            "n": 270,
+            "medianPairedPctOfDirect": 1612.853966494105,
+            "pctOfDirectRoundMedian": 1432.6325837856466
+          }
+        },
+        "concurrent_RequestsPerSec": {
+          "direct": {
+            "roundMedian": 5588.540198813199,
+            "pooled": 5603.922367392415,
+            "rounds": [
+              6059.850415622416,
+              5117.229982003982,
+              4975.891494714888,
+              4920.805781946793,
+              6233.675319254759,
+              6866.572033859753
+            ],
+            "n": 960
+          },
+          "open": {
+            "roundMedian": 3357.5490650198035,
+            "pooled": 3355.397811857707,
+            "rounds": [
+              3574.749976959619,
+              3268.2603630203857,
+              3387.264942337107,
+              3103.2359516556958,
+              3515.099417117427,
+              3327.8331877025
+            ],
+            "n": 960,
+            "medianPairedPctOfDirect": 61.0271513864822,
+            "pctOfDirectRoundMedian": 60.07917891926095
+          },
+          "original": {
+            "roundMedian": 128.10164777566268,
+            "pooled": 119.74916168548438,
+            "rounds": [
+              266.01117080660407,
+              172.8952557144173,
+              141.6660936494532,
+              114.53720190187221,
+              82.43167251545142,
+              79.10925287299727
+            ],
+            "n": 960,
+            "medianPairedPctOfDirect": 2.5873300972229614,
+            "pctOfDirectRoundMedian": 2.2922202081120715
+          }
+        },
+        "bulk_MiBPerSec": {
+          "direct": {
+            "roundMedian": 792.4672081371014,
+            "pooled": 759.2674164042224,
+            "rounds": [
+              797.6833679627625,
+              761.0500664396708,
+              636.7546905738338,
+              797.2097658196312,
+              787.7246504545714,
+              806.1705909371511
+            ],
+            "n": 48
+          },
+          "open": {
+            "roundMedian": 407.219295527603,
+            "pooled": 409.8706274104876,
+            "rounds": [
+              392.9474190182032,
+              435.54203778250957,
+              392.02795472939584,
+              409.66904988222524,
+              428.168109503994,
+              404.76954117298067
+            ],
+            "n": 48,
+            "medianPairedPctOfDirect": 52.87145457260254,
+            "pctOfDirectRoundMedian": 51.386264484668956
+          },
+          "original": {
+            "roundMedian": 65.79805057064512,
+            "pooled": 61.879240272522516,
+            "rounds": [
+              92.69514088363682,
+              77.33048664345901,
+              70.56371917513235,
+              61.032381966157885,
+              46.13059243190265,
+              47.59736192097527
+            ],
+            "n": 48,
+            "medianPairedPctOfDirect": 8.908387149282586,
+            "pctOfDirectRoundMedian": 8.302936688739514
+          }
+        }
+      }
+    },
+    "reality-vision": {
+      "source": "gaps-bench-reality-vision.json",
+      "core": "3e73bb2e97bea910777ad21e92d4ba9667b6b8ddcbe4b898fdab592f03d9e439",
+      "comparison": "ee529061a8d82dc78db7364629e13a002b9362cf26e641a2d6e78408d4394f3e",
+      "roundMedianMethod": "Unweighted median across six complete block results per path",
+      "rounds": 6,
+      "vendorMode": "",
+      "vendorRoute": null,
+      "peer": {
+        "Mode": "reality-vision",
+        "ServerSHA256": "c05ed57a220d822278c66081ef00f3c88ac1eb298695aff574413b429b9baaa0",
+        "BaselineHelperSHA256": "c05ed57a220d822278c66081ef00f3c88ac1eb298695aff574413b429b9baaa0",
+        "CandidateHelperSHA256": "c05ed57a220d822278c66081ef00f3c88ac1eb298695aff574413b429b9baaa0",
+        "ExpectedOriginRequests": 258,
+        "ObservedOriginRequests": 258,
+        "DirectBypassAttempts": 0
+      },
+      "metrics": {
+        "stream_MbitPerSec": {
+          "direct": {
+            "roundMedian": 997.6200354788643,
+            "pooled": 990.6402938329951,
+            "rounds": [
+              996.904932381685,
+              957.4515646287465,
+              997.60937618843,
+              997.9448125441976,
+              997.6911530408711,
+              997.6306947692985
+            ],
+            "n": 18
+          },
+          "baseline": {
+            "roundMedian": 995.330011509189,
+            "pooled": 974.9512425932772,
+            "rounds": [
+              894.396867947115,
+              995.2350308096524,
+              995.5034405899271,
+              995.4249922087257,
+              995.605590170039,
+              982.5426525493627
+            ],
+            "n": 18,
+            "medianPairedPctOfDirect": 99.76820040667661,
+            "pctOfDirectRoundMedian": 99.77045128523547
+          },
+          "candidate": {
+            "roundMedian": 995.3783937538637,
+            "pooled": 995.3576485081963,
+            "rounds": [
+              995.3546585733712,
+              995.4021289343563,
+              995.1378736371488,
+              995.451550459464,
+              995.3127283829455,
+              995.4870292959688
+            ],
+            "n": 18,
+            "medianPairedPctOfDirect": 99.77336573409627,
+            "pctOfDirectRoundMedian": 99.77530105197572
+          }
+        },
+        "upload_MbitPerSec": {
+          "direct": {
+            "roundMedian": 998.0354054308455,
+            "pooled": 998.0273646710948,
+            "rounds": [
+              998.1363245373756,
+              998.0205615247335,
+              997.997989480602,
+              998.1371484728014,
+              998.0502493369574,
+              997.8219823532048
+            ],
+            "n": 18
+          },
+          "baseline": {
+            "roundMedian": 995.6945817051462,
+            "pooled": 992.4928490406058,
+            "rounds": [
+              995.7299239467424,
+              995.6109248055742,
+              995.7996974133274,
+              995.65923946355,
+              995.7579365700458,
+              976.7065681962764
+            ],
+            "n": 18,
+            "medianPairedPctOfDirect": 99.7587345189504,
+            "pctOfDirectRoundMedian": 99.76545684522198
+          },
+          "candidate": {
+            "roundMedian": 995.6672975957474,
+            "pooled": 995.1397014107162,
+            "rounds": [
+              995.3326178415493,
+              995.9550766346309,
+              995.5980006601827,
+              992.4441106061772,
+              995.736594531312,
+              995.7808161925317
+            ],
+            "n": 18,
+            "medianPairedPctOfDirect": 99.76385110349557,
+            "pctOfDirectRoundMedian": 99.76272306350937
+          }
+        }
+      }
+    },
+    "grpc-tls": {
+      "source": "gaps-bench-grpc-tls.json",
+      "core": "3e73bb2e97bea910777ad21e92d4ba9667b6b8ddcbe4b898fdab592f03d9e439",
+      "comparison": "ee529061a8d82dc78db7364629e13a002b9362cf26e641a2d6e78408d4394f3e",
+      "roundMedianMethod": "Unweighted median across six complete block results per path",
+      "rounds": 6,
+      "vendorMode": "",
+      "vendorRoute": null,
+      "peer": {
+        "Mode": "grpc-tls",
+        "ServerSHA256": "c05ed57a220d822278c66081ef00f3c88ac1eb298695aff574413b429b9baaa0",
+        "BaselineHelperSHA256": "c05ed57a220d822278c66081ef00f3c88ac1eb298695aff574413b429b9baaa0",
+        "CandidateHelperSHA256": "c05ed57a220d822278c66081ef00f3c88ac1eb298695aff574413b429b9baaa0",
+        "ExpectedOriginRequests": 258,
+        "ObservedOriginRequests": 258,
+        "DirectBypassAttempts": 0
+      },
+      "metrics": {
+        "stream_MbitPerSec": {
+          "direct": {
+            "roundMedian": 997.4352049497385,
+            "pooled": 991.6613185352676,
+            "rounds": [
+              996.9203587284504,
+              963.4418613554357,
+              997.4217699544705,
+              997.8515544918608,
+              997.4486399450064,
+              997.882053291303
+            ],
+            "n": 18
+          },
+          "baseline": {
+            "roundMedian": 992.488069066847,
+            "pooled": 981.5840766815559,
+            "rounds": [
+              991.4936769711368,
+              977.3742454919822,
+              995.0998571412182,
+              993.9008834485901,
+              940.5403106164415,
+              993.4824611625572
+            ],
+            "n": 18,
+            "medianPairedPctOfDirect": 99.58159464364434,
+            "pctOfDirectRoundMedian": 99.50401431006831
+          },
+          "candidate": {
+            "roundMedian": 988.4137437106261,
+            "pooled": 982.1762763566601,
+            "rounds": [
+              993.9907445863208,
+              969.9081960306434,
+              994.5790743689639,
+              958.644322846075,
+              994.2741325326195,
+              982.8367428349314
+            ],
+            "n": 18,
+            "medianPairedPctOfDirect": 99.69393541927442,
+            "pctOfDirectRoundMedian": 99.09553410644183
+          }
+        },
+        "upload_MbitPerSec": {
+          "direct": {
+            "roundMedian": 997.8383665316384,
+            "pooled": 992.6363392754695,
+            "rounds": [
+              967.2394144842747,
+              997.4878665534546,
+              998.1562206075033,
+              998.0625148448696,
+              997.8683504864509,
+              997.8083825768258
+            ],
+            "n": 18
+          },
+          "baseline": {
+            "roundMedian": 991.7129172936144,
+            "pooled": 990.9785604556449,
+            "rounds": [
+              991.9765071074868,
+              993.5379215509944,
+              991.449327479742,
+              992.7298797883764,
+              987.6438598973373,
+              988.5619438671052
+            ],
+            "n": 18,
+            "medianPairedPctOfDirect": 99.39688654920171,
+            "pctOfDirectRoundMedian": 99.38612811017528
+          },
+          "candidate": {
+            "roundMedian": 988.0857932977724,
+            "pooled": 974.1508300734513,
+            "rounds": [
+              990.4974470569894,
+              928.4775840811836,
+              985.6741395385556,
+              992.9140918804437,
+              993.9227577722361,
+              957.1210862103392
+            ],
+            "n": 18,
+            "medianPairedPctOfDirect": 99.11682224471475,
+            "pctOfDirectRoundMedian": 99.02262996082575
+          }
+        }
+      }
+    }
+  }
+}

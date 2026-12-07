@@ -1,0 +1,1609 @@
+{
+  "models": {
+    "GeoCountrySwitch": {
+      "implementation_sha256": {
+        "NativeCore/geo.go": "e7bb1ed37a0bcba2cd8b32f284ac8769b49d849e76a9b4150de1f2f380d9a4a5",
+        "NativeCore/routing.go": "8e0337a5c8e6b06cf3eb9e3ce385e412afb159f54a53fcd2d56905775ec0f2b2",
+        "NativeCore/runtime.go": "5aea8e618646407fabbfe51a0a3fd6f439f882d2539fcd80785087fdffe7426e",
+        "NativeCore/controller.go": "7086890c2f778bb626acb8d807253c724d9ef0be5f854b82c04dff10ad9488a1",
+        "Sources/OpenSurge/Engine.swift": "8beeb9c428105a303f41c4c028029d95cca9cc11d578e2df83aa5055357f5108"
+      },
+      "generated": 62441,
+      "distinct": 19152,
+      "depth": 13,
+      "spec_sha256": "5602fddd407a4692e8179c070e3c613bfb15ed6ea67c2b0bb98952dff178c7dc",
+      "config_sha256": "4239e2cd3f514be82c28bc8fabe2702650b3a552fc78243dd16af309acf5a760"
+    },
+    "RemoteIncludeSnapshot": {
+      "implementation_sha256": {
+        "Sources/OpenSurge/RemoteProfileIncludes.swift": "8053470a183a95071e8c05956fd8c3e72220a1989e253c50758894dee87e23bf"
+      },
+      "generated": 569,
+      "distinct": 349,
+      "depth": 4,
+      "spec_sha256": "433538eb5124e502dd2e72e910f5d18a16e764ed516f4571da9931a1040988c2",
+      "config_sha256": "8d209c37bc0a4c8f927752c023af3f9dc638a0004d9048ecb3499487be03364e"
+    },
+    "HTTPOriginLease": {
+      "implementation_sha256": {
+        "NativeCore/http_reuse.go": "ebcc779cef8b797c705ed469dad1959e00ee414e21fb4547208d6926ecc43233",
+        "NativeCore/transport.go": "15aebf38f6725164ee86abb6da3c0ec6b26c9bd3c9f6f3229c81fa9d037fbc77",
+        "NativeCore/runtime.go": "5aea8e618646407fabbfe51a0a3fd6f439f882d2539fcd80785087fdffe7426e"
+      },
+      "generated": 662,
+      "distinct": 370,
+      "depth": 8,
+      "spec_sha256": "f8a7248c3e04c842f0244899207f337e8e4524de7a0be1890c2b69e8cd522b77",
+      "config_sha256": "a367fe65471dd70e979457b910436fb2256b2854f0d71d35a436c5b3868cc4c5"
+    },
+    "UDPAssociation": {
+      "implementation_sha256": {
+        "NativeCore/udp.go": "d34fb19413aa8d3aad8e8479d1d3a5184596bc52c989ecbd958ff39ddfa7da15"
+      },
+      "generated": 8491,
+      "distinct": 3852,
+      "depth": 40,
+      "spec_sha256": "a366ef230767ebabaebdeb65ba71fd341fce41310170ec5241b39f5692b77f88",
+      "config_sha256": "78221812cc7d3388acb61d37035f077ae1c806274cb5dd68f0bb52ce8060d9d8"
+    },
+    "SubscriptionPublish": {
+      "implementation_sha256": {
+        "Sources/OpenSurge/PolicySubscriptionStore.swift": "eb28ba40a21b314bfe464ddca7dbae1c52e32f631e021da97af49654caa751d7",
+        "Sources/OpenSurge/ProfileSubscriptions.swift": "c267aee80b88613981a996beaf96bf91a8aa956fc65179ccb2037b48fa76477e"
+      },
+      "generated": 26972,
+      "distinct": 12840,
+      "depth": 10,
+      "spec_sha256": "b9b09aa91f49ec99da18f759e585bc844e9dbdfd609bafea91f349bf1b8864f6",
+      "config_sha256": "4bbfb04cc3fb35e576599452277eb155320f53139d57fd0902c3719e59ee3d77"
+    },
+    "AdvancedPeerLifecycle": {
+      "implementation_sha256": {
+        "NativeCore/advanced.go": "d78c5039e141815e427504d2221292c4df9aa444b837e97cc36401a68c530689"
+      },
+      "generated": 309266,
+      "distinct": 37340,
+      "depth": 20,
+      "spec_sha256": "1ec3cf02c9aacfba9a698e3d31c2a9746cfb926bc3f94f4de4cb6cdcdd628e45",
+      "config_sha256": "3f59fcb07a79083f1455e4cab65eb4cb615d5b93c55640b57384e77414f5a5aa"
+    },
+    "DomainRuleOrder": {
+      "implementation_sha256": {
+        "NativeCore/domain_run.go": "98b0ec14321e06e2d3841cff848b1354e76f1fc5de9722b7e06ac421d4bae754",
+        "NativeCore/config.go": "269b818155a8eba664ea9f25f59c314df5af9ae71eb7b25d19c5b29875597821",
+        "NativeCore/routing.go": "8e0337a5c8e6b06cf3eb9e3ce385e412afb159f54a53fcd2d56905775ec0f2b2"
+      },
+      "generated": 256,
+      "distinct": 256,
+      "depth": 4,
+      "spec_sha256": "bbff7abde09e6233431baac1643fd86152c907c33b5c1872a9d3c6bc883524cd",
+      "config_sha256": "2adab6e07725e53be7855718336b5abda01e2fe469b51a488f66c174a77606cf"
+    },
+    "SystemRoutes": {
+      "implementation_sha256": {
+        "NativeCore/internal/splitroute/session.go": "151f43e3b6295cfc75864ea98d62ccaee53f60279bd994208ace378068490ef6",
+        "NativeCore/internal/splitroute/darwin.go": "71c33cee2a9db615470c6a281a50713693fc79aa2ef0ef34857bc37a7f5f91f6",
+        "NativeCore/internal/splitroute/auth.go": "87bf040ff6c9bc686110fd2465869e6383609637426dd6934971fd06d60d46cf",
+        "NativeCore/internal/splitroute/identity_darwin.go": "0348e535f1cb97460adcfaad25f4fbe5911361cf51f7dcdb885e09c409b4a743",
+        "NativeCore/system_routes.go": "8998fb72f7c0e0dccef9f254c6452d098a6fbf0976262ec66f1f9b01680552ff",
+        "NativeCore/system_routes_darwin.go": "762dcb4fdf3c8a40f11c5c929b49523fd5a41b5c0cb981efd4acb5df1a58b3fe",
+        "Sources/OpenSurge/SystemRoutes.swift": "cb1acfc5303b07531d9196e20d32366d58c665aecc8c603e753986e3b08b8115",
+        "scripts/build.sh": "5ad4fa098399478633c9a923cdbb214c0e51cd8c1b0f29e551d3a509f82ff539"
+      },
+      "generated": 256,
+      "distinct": 100,
+      "depth": 10,
+      "spec_sha256": "482517c879899ad5facb812479244388b8c133da6d03d94256d6df0f48f1a492",
+      "config_sha256": "6a83c01bc16dce42bd8779f65ded3be28e3d047a2dc39e2c11b6d432d400a101"
+    },
+    "PonteBridge": {
+      "implementation_sha256": {
+        "NativeCore/ponte.go": "7f1b03ca9a3c3f544f725afd41298cde837f6a205bb1f32115d706d0eb3359cb",
+        "NativeCore/outbound.go": "b4d9f92d5b7c80f6c61acc9103de0282c5c69896fe8baf72441c175905109218",
+        "NativeCore/runtime.go": "5aea8e618646407fabbfe51a0a3fd6f439f882d2539fcd80785087fdffe7426e",
+        "NativeCore/controller.go": "7086890c2f778bb626acb8d807253c724d9ef0be5f854b82c04dff10ad9488a1",
+        "Sources/OpenSurge/Engine.swift": "8beeb9c428105a303f41c4c028029d95cca9cc11d578e2df83aa5055357f5108",
+        "Sources/OpenSurge/Debugger.swift": "ae1f012c48bf938cb59562d6906c3fbde91aa2fbb96b35bdd88beb5d62f19966"
+      },
+      "generated": 17489,
+      "distinct": 2210,
+      "depth": 9,
+      "spec_sha256": "3f10be99f9165301bf93769393619783bf6a8d1f5a5de9ec9a19a7d577d7b4cb",
+      "config_sha256": "23be3e6fdbb7186c3d45af6456dc95b25e910c92abc988ba89c91426c94ca13d"
+    },
+    "NativeStore": {
+      "implementation_sha256": {
+        "NativeCore/script_native_store.go": "28b13dde342d8e0521e4a67e32037c127b7c04c41192acbd1bbb73f330210259",
+        "NativeCore/script_jobs.go": "1e8826eefbb42826997be476a9fcb2d7f03ff30f29d579999e230b7cab868027",
+        "NativeCore/script_native.go": "c22a438cc66a109395aa65cb4ff1edfb4a3f920f3c0edf1d0761c8867a471cad",
+        "Sources/ScriptRuntime/main.swift": "f8a6139efdf8071b5b2e81cbdffeedc57ae3444c844469d7367fe9558013dd07"
+      },
+      "generated": 24625,
+      "distinct": 7776,
+      "depth": 11,
+      "spec_sha256": "8cc6fb30c306c489ff57ffe7e404b7138345ddd5a8f6dade9da12ae5d2d2fd13",
+      "config_sha256": "822f840516d50b5fcc7813d8d15dcafdb2a6a6221c3bd39a488539390969d992"
+    },
+    "NativeScript": {
+      "implementation_sha256": {
+        "NativeCore/script_native.go": "c22a438cc66a109395aa65cb4ff1edfb4a3f920f3c0edf1d0761c8867a471cad",
+        "NativeCore/script_vm.go": "64e23a7d4d4e6cdca91656a227d2f211212f62d22ff39f7cb342e08582ae57d1",
+        "NativeCore/script_preview.go": "784957e4e0c93025054fd3761c3d0ef898a7c9d60705ba9a31a2e80d41fb706a",
+        "Sources/ScriptRuntime/main.swift": "f8a6139efdf8071b5b2e81cbdffeedc57ae3444c844469d7367fe9558013dd07"
+      },
+      "generated": 11124,
+      "distinct": 2824,
+      "depth": 10,
+      "spec_sha256": "f4b6a6393a48ad978387e9d4dc74f507b1660bbb91fb9b865358be2d5c62d43b",
+      "config_sha256": "38007342395fe908141e3679b7e882ca6aafde3d26a009d204df9dd068784c34"
+    },
+    "ScriptCallbacks": {
+      "implementation_sha256": {
+        "NativeCore/script_vm.go": "64e23a7d4d4e6cdca91656a227d2f211212f62d22ff39f7cb342e08582ae57d1",
+        "NativeCore/script_httpclient.go": "9c24be5a687de62a37d5184ba4ac6e8702b1590c6b04c3fa87213cf269826cad",
+        "NativeCore/script_api.go": "111b37726f872f145c8e3d121d1a4a5a57cebe8c83b15689338c1ea88d823eab"
+      },
+      "generated": 309,
+      "distinct": 154,
+      "depth": 11,
+      "spec_sha256": "e0aab8a1520303c55c9a14cb0aff96611c4edd4072d76784913100eae1c6e548",
+      "config_sha256": "44948c3b11e1a01e9b1ad33ef517dbfcfb97fd79d71ce2b63f17a35c31643c7f"
+    },
+    "PacketGateway": {
+      "implementation_sha256": {
+        "NativeCore/packet_gateway.go": "f3e3e627761114d537b0c85f71a5a467655c39123890789f4dbc19f8a365b1eb",
+        "NativeCore/packet_bridge.go": "a311c307d32504a921fba1d6ceb0eaff8a64d5972fcfe3ce7a3d917eb4a98ece",
+        "NativeCore/packet_dhcp.go": "56a208e37c9136c77c3dc86f8086b6fc19b136a9fdcc7c7bdd2279aaa1c78dc4"
+      },
+      "generated": 687,
+      "distinct": 168,
+      "depth": 12,
+      "spec_sha256": "199e2cb6ab3805376c0d27d096a8ebef55d5a2ab829393d60a1c96e9c84f507c",
+      "config_sha256": "d3f587045bd429ddfec336409eded129a17b25c13d82256c587cc09c8879a523"
+    },
+    "SnellWorker": {
+      "implementation_sha256": {
+        "NativeCore/snell_reuse.go": "6090a0989bb54ca7067cc5115f04ff4afb625548199032e5f6903bfdc1915006",
+        "NativeCore/snell.go": "c68cf5dbd5b4971efe53f2c157f327b12a68cea7cd3a9230509382f98bcc3c34",
+        "NativeCore/outbound.go": "b4d9f92d5b7c80f6c61acc9103de0282c5c69896fe8baf72441c175905109218",
+        "NativeCore/runtime.go": "5aea8e618646407fabbfe51a0a3fd6f439f882d2539fcd80785087fdffe7426e",
+        "SnellAdapter/reusable.go": "21720c6170d2987c1809857e6a93f59bdec4f13ff149dde530885107308203e4"
+      },
+      "generated": 16960,
+      "distinct": 2438,
+      "depth": 10,
+      "spec_sha256": "70b674a7050f3f7c36868b383c2c792d0e2212c1d404b2ab00d012ecab275406",
+      "config_sha256": "6a5ee3d34d116f8f2146209017f2afb7cfa1bc8cd6cae3c49c9e945ec6121ff7"
+    },
+    "DeviceAdmission": {
+      "implementation_sha256": {
+        "NativeCore/managed_device.go": "d1b7647181214dfadad24dfbc5ba6fe4c2cc6a3f3ab3dda135b99fb037e4df89",
+        "NativeCore/runtime.go": "5aea8e618646407fabbfe51a0a3fd6f439f882d2539fcd80785087fdffe7426e"
+      },
+      "generated": 39783,
+      "distinct": 11286,
+      "depth": 16,
+      "spec_sha256": "6dd563977610fa43d451badad8aa33ab5fb7a723f425f47ada3ef7bb6c213e56",
+      "config_sha256": "3dbb24118a7a6d7c4f58f2f2c405e1d95abb3782c799f15bc29018fa0facbc9f"
+    },
+    "EnhancedAttribution": {
+      "implementation_sha256": {
+        "Sources/OpenSurge/Engine.swift": "8beeb9c428105a303f41c4c028029d95cca9cc11d578e2df83aa5055357f5108",
+        "Sources/OpenSurge/EnhancedMode.swift": "61b267a9a20f3d57f2ed1f408b7af50896a3d4c8d915e3b4b773ea2a76f0759d",
+        "Sources/OpenSurgeProxyExtension/main.swift": "61b68022437c306bcfd793096618e4dd7ec4f7d1d59a757f45b99bab86edfcae",
+        "Sources/FlowTransport/EnhancedFlowAuthentication.swift": "3ac0b72a6b9e5a49a493a55482f91e1629615e3246afd816bfb12c312bac127c",
+        "Sources/FlowTransport/SOCKSFlow.swift": "8e4310681b232936152cb6e96f60317d82c7ceaca97bd5463cc49d5c463aedfa",
+        "NativeCore/main.go": "ad7b0790dba4254f70d5e554e349b442e4225146c075fbb5031cccf3ca8e891e",
+        "NativeCore/enhanced_flow.go": "65609743495fbfda5938659584976ef03ac7109170b14aec9726e2dcae758a6a",
+        "NativeCore/transport.go": "15aebf38f6725164ee86abb6da3c0ec6b26c9bd3c9f6f3229c81fa9d037fbc77",
+        "NativeCore/udp.go": "d34fb19413aa8d3aad8e8479d1d3a5184596bc52c989ecbd958ff39ddfa7da15",
+        "NativeCore/runtime.go": "5aea8e618646407fabbfe51a0a3fd6f439f882d2539fcd80785087fdffe7426e",
+        "NativeCore/routing.go": "8e0337a5c8e6b06cf3eb9e3ce385e412afb159f54a53fcd2d56905775ec0f2b2"
+      },
+      "generated": 1018,
+      "distinct": 138,
+      "depth": 8,
+      "spec_sha256": "98ec62c981b7c107f8ef722c915898243040938dd7eb8b1259e4557e732a9abd",
+      "config_sha256": "3b0514c0a9ce5b57f2761f34d75ab0aee1deb4ec38610c1cae542e35d122bc24"
+    },
+    "EnhancedFlow": {
+      "implementation_sha256": {
+        "Sources/OpenSurge/EnhancedMode.swift": "61b267a9a20f3d57f2ed1f408b7af50896a3d4c8d915e3b4b773ea2a76f0759d",
+        "Sources/OpenSurgeProxyExtension/main.swift": "61b68022437c306bcfd793096618e4dd7ec4f7d1d59a757f45b99bab86edfcae",
+        "Sources/FlowTransport/FlowCloseState.swift": "4df86521f77a63f5c15ab67ca3666a32e7bdeac9afbe6f5be107bef7004bd6c0",
+        "Sources/FlowTransport/SOCKSFlow.swift": "8e4310681b232936152cb6e96f60317d82c7ceaca97bd5463cc49d5c463aedfa"
+      },
+      "generated": 1897,
+      "distinct": 252,
+      "depth": 13,
+      "spec_sha256": "0fd20bec5962f44f01fbedbe87a38a9fe124cebe7700f4ced1ca640136a0b9d5",
+      "config_sha256": "1e4d117bff6fa7f1493f28a43ef96ee4107450bd77cbf8636fa7e53e25357508"
+    },
+    "SmartAffinity": {
+      "implementation_sha256": {
+        "NativeCore/smart.go": "3a039d13fa5572d2fda3087dae5f824fac0b4ea2c83a43f4bcb137427a93a781",
+        "NativeCore/smart_loss_darwin.go": "262029caf2580df13b80fef692045bb43ea96373fce12e85f5e68827d0ea8219",
+        "NativeCore/automatic_choices.go": "591e9755c96c0d933f3437b52d1e5d5b7ce743463bca8a0b56b8cd7b8cfb811a",
+        "NativeCore/routing.go": "8e0337a5c8e6b06cf3eb9e3ce385e412afb159f54a53fcd2d56905775ec0f2b2",
+        "NativeCore/runtime.go": "5aea8e618646407fabbfe51a0a3fd6f439f882d2539fcd80785087fdffe7426e"
+      },
+      "generated": 7121,
+      "distinct": 1499,
+      "depth": 15,
+      "spec_sha256": "94c6638fcae6239a4ef827e7a0d27195d1ea2a522ea7988380b5609385b36a51",
+      "config_sha256": "94f11383860b9839ebe5c620192d14fde27930387a96879c22eb045aa6adea13"
+    },
+    "ModuleOverlay": {
+      "implementation_sha256": {
+        "Sources/OpenSurge/Modules.swift": "d54fa17af88b53809ddb72320a0d83afd0b4f58577b451102beb265cfe8a952a",
+        "Sources/OpenSurge/Engine.swift": "8beeb9c428105a303f41c4c028029d95cca9cc11d578e2df83aa5055357f5108",
+        "Sources/OpenSurge/ProfileSource.swift": "1644b5dd27f8063a7cab9d3a318fb7fa2706bc640dd305eb4a555f517604f470",
+        "Sources/OpenSurge/ModuleControl.swift": "b55dd06ada0af09690863f9597434298d90071e5db89e20dd4313dc6047e26fa",
+        "NativeCore/module_bridge.go": "77fc0ec8d2cec3eaf83752c5ee9576d9fcfde92d6b1b22c9b927e3acf6ee3da1"
+      },
+      "generated": 2994,
+      "distinct": 757,
+      "depth": 19,
+      "spec_sha256": "69828471abc26ceba0112e0a2df316ec3d0ede0bf53fb7fbbff3e8d9c805e1af",
+      "config_sha256": "ed6d3c20a280663941f2fb58f1b66a86a70ce6ffd7656d7cff80ff68d3c6d8df"
+    },
+    "ScriptJobs": {
+      "implementation_sha256": {
+        "NativeCore/script_jobs.go": "1e8826eefbb42826997be476a9fcb2d7f03ff30f29d579999e230b7cab868027",
+        "NativeCore/script_vm.go": "64e23a7d4d4e6cdca91656a227d2f211212f62d22ff39f7cb342e08582ae57d1",
+        "NativeCore/script_resources.go": "cfd9246df3067ac112b6939b06783e8dfd34e7b34a768cde92562936a513d89f",
+        "NativeCore/script_api.go": "111b37726f872f145c8e3d121d1a4a5a57cebe8c83b15689338c1ea88d823eab",
+        "NativeCore/runtime.go": "5aea8e618646407fabbfe51a0a3fd6f439f882d2539fcd80785087fdffe7426e"
+      },
+      "generated": 2981,
+      "distinct": 780,
+      "depth": 12,
+      "spec_sha256": "29bd8e3d5c636b6ac41972180e5ad03480d70e9771a781a68029e7c32505f50a",
+      "config_sha256": "feddbf050d79cbd84c8b3ae3f1c1c55135c57414d8a7696d00752831fc17b5f6"
+    },
+    "DHCPLease": {
+      "implementation_sha256": {
+        "NativeCore/internal/dhcp/leases.go": "f47c1983558b274aecbc5a1535d7f1a0f9b0b910b5a229f8c3bc57a750e56696",
+        "NativeCore/internal/dhcp/packet.go": "0cb9490349e71f3a19f564eddb6432612eab3580f3d9f91d7620269dcaa6938e",
+        "NativeCore/internal/dhcp/server.go": "ed401f2dfad12d161e5f586ef79362f454cf77419e87d81d3baf5ac90bd1933b",
+        "NativeCore/gateway.go": "23eda9bad8d5655710e43c6110e9fd23b5a69587437bd0b26a1bc7da646cf300"
+      },
+      "generated": 197,
+      "distinct": 56,
+      "depth": 7,
+      "spec_sha256": "ecbb9d90c1d080106ec71c01d13d6717531bb366d1523e9da82dee92f768a52e",
+      "config_sha256": "c1ff4145cf2ec94db0e0a28eeba232082b4d30529f99132e1354cede5cdbcb01"
+    },
+    "CoreLifecycle": {
+      "implementation_sha256": {
+        "NativeCore/main.go": "ad7b0790dba4254f70d5e554e349b442e4225146c075fbb5031cccf3ca8e891e",
+        "NativeCore/runtime.go": "5aea8e618646407fabbfe51a0a3fd6f439f882d2539fcd80785087fdffe7426e",
+        "NativeCore/controller.go": "7086890c2f778bb626acb8d807253c724d9ef0be5f854b82c04dff10ad9488a1",
+        "NativeCore/transport.go": "15aebf38f6725164ee86abb6da3c0ec6b26c9bd3c9f6f3229c81fa9d037fbc77"
+      },
+      "generated": 79483,
+      "distinct": 25264,
+      "depth": 23,
+      "spec_sha256": "092a079806a9661d4e57f400c3d9cc12d6af975b76b82606b83d60a470a2d016",
+      "config_sha256": "9600ce23580c025959361c178acd4ce31937bd3623d436e9f759635996162b31"
+    },
+    "H2Pool": {
+      "implementation_sha256": {
+        "NativeCore/h2.go": "5cb262527e9a90954b07088f84fc04bb56f6f1dd0edd93c3ca4c84cdbd731ddc",
+        "NativeCore/outbound.go": "b4d9f92d5b7c80f6c61acc9103de0282c5c69896fe8baf72441c175905109218",
+        "NativeCore/runtime.go": "5aea8e618646407fabbfe51a0a3fd6f439f882d2539fcd80785087fdffe7426e"
+      },
+      "generated": 14977,
+      "distinct": 2096,
+      "depth": 18,
+      "spec_sha256": "93b60993f52d168d11e3e9f5df9fa18f54c9200726a7ac9b9ab8ed0983724f8c",
+      "config_sha256": "cf70555e2925a1ae8a17377225513b7685bdcf814c22bb9acc759c0813607cca"
+    },
+    "RuleSnapshot": {
+      "implementation_sha256": {
+        "NativeCore/routing.go": "8e0337a5c8e6b06cf3eb9e3ce385e412afb159f54a53fcd2d56905775ec0f2b2",
+        "NativeCore/ruleset.go": "68b0d839ac4b8979d108b3ca29bb3eac1682d359a5eece74829d502ae874bc6f",
+        "NativeCore/runtime.go": "5aea8e618646407fabbfe51a0a3fd6f439f882d2539fcd80785087fdffe7426e"
+      },
+      "generated": 66001,
+      "distinct": 14262,
+      "depth": 18,
+      "spec_sha256": "86e50d82499b433b6aada7cecdfaa668d10169fd3cdf7e728aa69309309e008c",
+      "config_sha256": "c5b50c147d70f47e21193d73d7a07f66cf13e97094c2a581028cc84baefd2c07"
+    },
+    "ProfileSwitch": {
+      "implementation_sha256": {
+        "Sources/OpenSurge/Engine.swift": "8beeb9c428105a303f41c4c028029d95cca9cc11d578e2df83aa5055357f5108",
+        "Sources/OpenSurge/ProfileStore.swift": "d9f21c2b6b95232c0b2699d8c3048c54f2707a4fa6a0d26e127bfdb740b66901",
+        "Sources/OpenSurge/ProfileSource.swift": "1644b5dd27f8063a7cab9d3a318fb7fa2706bc640dd305eb4a555f517604f470",
+        "Sources/OpenSurge/CLI.swift": "e1e154f3a096efb8cc15c76374df0012b5fd43d2377a3116027e810976918eaf",
+        "Sources/OpenSurge/ModuleControl.swift": "b55dd06ada0af09690863f9597434298d90071e5db89e20dd4313dc6047e26fa",
+        "NativeCore/module_bridge.go": "77fc0ec8d2cec3eaf83752c5ee9576d9fcfde92d6b1b22c9b927e3acf6ee3da1"
+      },
+      "generated": 19513,
+      "distinct": 3904,
+      "depth": 13,
+      "spec_sha256": "2484ba8f5a22ebf8f61fd204b7239d8ffe97144771bb3e1226c58ef523e21c40",
+      "config_sha256": "2ac2347d31325fe9cdba7838d131154cc57b45b1a8881aaca699312b03eb8a0d"
+    }
+  },
+  "negative_controls": [
+    {
+      "model": "CoreLifecycle",
+      "violated": "ShutdownSafety",
+      "trace_states": 7,
+      "before": "ELSE {\"aborted\"}",
+      "after": "ELSE {\"aborted\",\"live\"}",
+      "trace_actions": [
+        "Initial predicate",
+        "Bind",
+        "Bind",
+        "Publish",
+        "Admit",
+        "Stop",
+        "FinishDial"
+      ]
+    },
+    {
+      "model": "CoreLifecycle",
+      "violated": "FinalRecords",
+      "trace_states": 9,
+      "before": "/\\ flow[i] = \"closing\" /\\ \\A o \\in Ops: work[<<i,o>>] # \"pending\"",
+      "after": "/\\ flow[i] = \"closing\"",
+      "trace_actions": [
+        "Initial predicate",
+        "Bind",
+        "Bind",
+        "Publish",
+        "Admit",
+        "FinishDial",
+        "StartIO",
+        "SealFlow",
+        "Archive"
+      ]
+    },
+    {
+      "model": "RemoteIncludeSnapshot",
+      "violated": "FirstSnapshot",
+      "trace_states": 3,
+      "before": "IF cache[t] = 0 THEN body ELSE cache[t]",
+      "after": "body",
+      "trace_actions": [
+        "Initial predicate",
+        "Next",
+        "Next"
+      ]
+    },
+    {
+      "model": "RemoteIncludeSnapshot",
+      "violated": "FirstSnapshot",
+      "trace_states": 3,
+      "before": "THEN Target(r) ELSE r",
+      "after": "THEN Target(r) ELSE IF r = 2 THEN 1 ELSE r",
+      "trace_actions": [
+        "Initial predicate",
+        "Next",
+        "Next"
+      ]
+    },
+    {
+      "model": "HTTPOriginLease",
+      "violated": "RouteRespected",
+      "trace_states": 3,
+      "before": "Poolable == policy = \"DIRECT\"",
+      "after": "Poolable == TRUE",
+      "trace_actions": [
+        "Initial predicate",
+        "Plan",
+        "Dispatch"
+      ]
+    },
+    {
+      "model": "HTTPOriginLease",
+      "violated": "OriginMatchesAdmission",
+      "trace_states": 3,
+      "before": "wanted.generation = transportKey.generation",
+      "after": "TRUE",
+      "trace_actions": [
+        "Initial predicate",
+        "Plan",
+        "Dispatch"
+      ]
+    },
+    {
+      "model": "HTTPOriginLease",
+      "violated": "OriginMatchesAdmission",
+      "trace_states": 3,
+      "before": "wanted.authority = transportKey.authority",
+      "after": "TRUE",
+      "trace_actions": [
+        "Initial predicate",
+        "Plan",
+        "Dispatch"
+      ]
+    },
+    {
+      "model": "HTTPOriginLease",
+      "violated": "OriginMatchesAdmission",
+      "trace_states": 3,
+      "before": "wanted.address = transportKey.address",
+      "after": "TRUE",
+      "trace_actions": [
+        "Initial predicate",
+        "Plan",
+        "Dispatch"
+      ]
+    },
+    {
+      "model": "HTTPOriginLease",
+      "violated": "OriginMatchesAdmission",
+      "trace_states": 3,
+      "before": "IF Matches /\\ oldOpen THEN {\"old\", \"new\"}",
+      "after": "IF oldOpen THEN {\"old\", \"new\"}",
+      "trace_actions": [
+        "Initial predicate",
+        "Plan",
+        "Dispatch"
+      ]
+    },
+    {
+      "model": "HTTPOriginLease",
+      "violated": "OldHandleIsolated",
+      "trace_states": 5,
+      "before": "oldOpen' = oldOpen",
+      "after": "oldOpen' = FALSE",
+      "trace_actions": [
+        "Initial predicate",
+        "Plan",
+        "Dispatch",
+        "Bind",
+        "CloseOldHandle"
+      ]
+    },
+    {
+      "model": "HTTPOriginLease",
+      "violated": "AdmittedReadTracked",
+      "trace_states": 4,
+      "before": "tracked' = (read = \"pending\")",
+      "after": "tracked' = FALSE",
+      "trace_actions": [
+        "Initial predicate",
+        "Plan",
+        "Dispatch",
+        "Bind"
+      ]
+    },
+    {
+      "model": "HTTPOriginLease",
+      "violated": "ArchiveCountsAdmittedRead",
+      "trace_states": 6,
+      "before": "stage = \"closing\" /\\ ~tracked",
+      "after": "stage = \"closing\"",
+      "trace_actions": [
+        "Initial predicate",
+        "Plan",
+        "Dispatch",
+        "Bind",
+        "CloseCurrent",
+        "Archive"
+      ]
+    },
+    {
+      "model": "UDPAssociation",
+      "violated": "LocalWriteOrder",
+      "trace_states": 8,
+      "before": "published' = FALSE",
+      "after": "published' = TRUE",
+      "trace_actions": [
+        "Initial predicate",
+        "Receive",
+        "DialOK",
+        "Receive",
+        "DetachBatch",
+        "StartFlushWrite",
+        "FinishDirectWrite",
+        "FinishFlushWrite"
+      ]
+    },
+    {
+      "model": "UDPAssociation",
+      "violated": "CanInterruptBlockedWrite",
+      "trace_states": 9,
+      "before": "Interrupt == /\\ cancelled /\\ phase = \"open\" /\\ BeginClose",
+      "after": "Interrupt == /\\ cancelled /\\ phase = \"open\" /\\ direct = None /\\ BeginClose",
+      "trace_actions": [
+        "Initial predicate",
+        "Receive",
+        "DialOK",
+        "DetachBatch",
+        "StartFlushWrite",
+        "FinishFlushWrite",
+        "Publish",
+        "Receive",
+        "Cancel"
+      ]
+    },
+    {
+      "model": "UDPAssociation",
+      "violated": "CanInterruptBlockedWrite",
+      "trace_states": 6,
+      "before": "Interrupt == /\\ cancelled /\\ phase = \"open\" /\\ BeginClose",
+      "after": "Interrupt == /\\ cancelled /\\ phase = \"open\" /\\ ~flushWriting /\\ BeginClose",
+      "trace_actions": [
+        "Initial predicate",
+        "Receive",
+        "DialOK",
+        "DetachBatch",
+        "StartFlushWrite",
+        "Cancel"
+      ]
+    },
+    {
+      "model": "UDPAssociation",
+      "violated": "QueueBound",
+      "trace_states": 10,
+      "before": "enqueue == Len(pending) < Capacity",
+      "after": "enqueue == Len(pending) <= Capacity",
+      "trace_actions": [
+        "Initial predicate",
+        "Receive",
+        "Receive",
+        "Receive",
+        "Receive",
+        "Receive",
+        "Receive",
+        "Receive",
+        "Receive",
+        "Receive"
+      ]
+    },
+    {
+      "model": "UDPAssociation",
+      "violated": "DropOnlyAtCapacity",
+      "trace_states": 9,
+      "before": "enqueue == Len(pending) < Capacity",
+      "after": "enqueue == Len(pending) < Capacity - 1",
+      "trace_actions": [
+        "Initial predicate",
+        "Receive",
+        "Receive",
+        "Receive",
+        "Receive",
+        "Receive",
+        "Receive",
+        "Receive",
+        "Receive"
+      ]
+    },
+    {
+      "model": "UDPAssociation",
+      "violated": "Accounted",
+      "trace_states": 6,
+      "before": "sent' = Append(sent, Head(batch))",
+      "after": "sent' = sent",
+      "trace_actions": [
+        "Initial predicate",
+        "Receive",
+        "DialOK",
+        "DetachBatch",
+        "StartFlushWrite",
+        "FinishFlushWrite"
+      ]
+    },
+    {
+      "model": "UDPAssociation",
+      "violated": "FlushComplete",
+      "trace_states": 4,
+      "before": "~flushDone /\\ batch = Empty /\\ pending = Empty",
+      "after": "~flushDone /\\ batch = Empty",
+      "trace_actions": [
+        "Initial predicate",
+        "Receive",
+        "DialOK",
+        "Publish"
+      ]
+    },
+    {
+      "model": "SubscriptionPublish",
+      "violated": "ReusedSnapshotCurrent",
+      "trace_states": 8,
+      "before": "[] c.kind = \"reused\"  -> matches",
+      "after": "[] c.kind = \"reused\"  -> TRUE",
+      "trace_actions": [
+        "Initial predicate",
+        "Capture",
+        "Capture",
+        "Compete",
+        "Lock",
+        "Check",
+        "Check",
+        "Finish"
+      ]
+    },
+    {
+      "model": "SubscriptionPublish",
+      "violated": "OfflineSnapshotCurrent",
+      "trace_states": 8,
+      "before": "[] OTHER              -> matches",
+      "after": "[] OTHER              -> TRUE",
+      "trace_actions": [
+        "Initial predicate",
+        "Capture",
+        "Capture",
+        "Compete",
+        "Lock",
+        "Check",
+        "Check",
+        "Finish"
+      ]
+    },
+    {
+      "model": "SubscriptionPublish",
+      "violated": "FetchedSnapshotCurrent",
+      "trace_states": 8,
+      "before": "(latest[k] /\\ matches)",
+      "after": "latest[k]",
+      "trace_actions": [
+        "Initial predicate",
+        "Capture",
+        "Capture",
+        "Compete",
+        "Lock",
+        "Check",
+        "Check",
+        "Finish"
+      ]
+    },
+    {
+      "model": "SubscriptionPublish",
+      "violated": "AcceptedFlightSnapshot",
+      "trace_states": 9,
+      "before": "startedAt[k] # \"none\" /\\ startedAt[k] = manifest[k]",
+      "after": "startedAt[k] # \"none\"",
+      "trace_actions": [
+        "Initial predicate",
+        "Capture",
+        "EarlyDownload",
+        "Compete",
+        "Capture",
+        "Lock",
+        "Check",
+        "Check",
+        "Finish"
+      ]
+    },
+    {
+      "model": "SubscriptionPublish",
+      "violated": "CurrentFlightOnly",
+      "trace_states": 8,
+      "before": "(latest[k] /\\ matches)",
+      "after": "matches",
+      "trace_actions": [
+        "Initial predicate",
+        "Capture",
+        "Capture",
+        "Supersede",
+        "Lock",
+        "Check",
+        "Check",
+        "Finish"
+      ]
+    },
+    {
+      "model": "SubscriptionPublish",
+      "violated": "NoPartialPublication",
+      "trace_states": 5,
+      "before": "manifest' = manifest",
+      "after": "manifest' = nextCopy",
+      "trace_actions": [
+        "Initial predicate",
+        "Capture",
+        "Capture",
+        "Lock",
+        "Check"
+      ]
+    },
+    {
+      "model": "SubscriptionPublish",
+      "violated": "ConflictHasCause",
+      "trace_states": 6,
+      "before": "working[k] = \"ours\" \\/ (latest[k] /\\ matches)",
+      "after": "(latest[k] /\\ matches)",
+      "trace_actions": [
+        "Initial predicate",
+        "Capture",
+        "Capture",
+        "Compete",
+        "Lock",
+        "Check"
+      ]
+    },
+    {
+      "model": "SubscriptionPublish",
+      "violated": "CompleteManifest",
+      "trace_states": 7,
+      "before": "phase' = \"accepted\" /\\ manifest' = working",
+      "after": "phase' = \"accepted\" /\\ manifest' = atLock",
+      "trace_actions": [
+        "Initial predicate",
+        "Capture",
+        "Capture",
+        "Lock",
+        "Check",
+        "Check",
+        "Finish"
+      ]
+    },
+    {
+      "model": "SubscriptionPublish",
+      "violated": "NoPartialPublication",
+      "trace_states": 5,
+      "before": "phase = \"staging\" /\\ keys # {}",
+      "after": "phase \\in {\"staging\",\"check1\"} /\\ keys # {}",
+      "trace_actions": [
+        "Initial predicate",
+        "Capture",
+        "Capture",
+        "Lock",
+        "Compete"
+      ]
+    },
+    {
+      "model": "AdvancedPeerLifecycle",
+      "violated": "OtherNodeCanBorrow",
+      "trace_states": 3,
+      "before": "MutexAvailable == TRUE",
+      "after": "MutexAvailable == (Closing = {})",
+      "trace_actions": [
+        "Initial predicate",
+        "Next",
+        "Next"
+      ]
+    },
+    {
+      "model": "AdvancedPeerLifecycle",
+      "violated": "NoCancelledHandoff",
+      "trace_states": 5,
+      "before": "IF handoff[i] = \"abandoned\"",
+      "after": "IF FALSE",
+      "trace_actions": [
+        "Initial predicate",
+        "StartHandoff",
+        "BeginOpen",
+        "CancelOpening",
+        "SuccessfulOpen"
+      ]
+    },
+    {
+      "model": "AdvancedPeerLifecycle",
+      "violated": "SingleAdapterOpen",
+      "trace_states": 6,
+      "before": "i \\in Queued /\\ AdapterUsers = {}",
+      "after": "i \\in Queued",
+      "trace_actions": [
+        "Initial predicate",
+        "Next",
+        "StartHandoff",
+        "BeginOpen",
+        "StartHandoff",
+        "BeginOpen"
+      ]
+    },
+    {
+      "model": "AdvancedPeerLifecycle",
+      "violated": "CancelledCallersCanLeave",
+      "trace_states": 5,
+      "before": "i \\in Queued /\\ Release(3, FALSE)",
+      "after": "i \\in Queued /\\ AdapterUsers = {} /\\ Release(3, FALSE)",
+      "trace_actions": [
+        "Initial predicate",
+        "Next",
+        "StartHandoff",
+        "BeginOpen",
+        "StartHandoff"
+      ]
+    },
+    {
+      "model": "AdvancedPeerLifecycle",
+      "violated": "CancelledCallersCanLeave",
+      "trace_states": 3,
+      "before": "CancelOpening(i) ==\n    /\\ handoff[i] = \"opening\"",
+      "after": "CancelOpening(i) ==\n    /\\ FALSE /\\ handoff[i] = \"opening\"",
+      "trace_actions": [
+        "Initial predicate",
+        "StartHandoff",
+        "BeginOpen"
+      ]
+    },
+    {
+      "model": "AdvancedPeerLifecycle",
+      "violated": "CancelledLeaseReleased",
+      "trace_states": 5,
+      "before": "THEN /\\ Release(3, FALSE) /\\ handoff' = [handoff EXCEPT ![i] = \"discarded\"]",
+      "after": "THEN /\\ UNCHANGED poolVars /\\ handoff' = [handoff EXCEPT ![i] = \"discarded\"]",
+      "trace_actions": [
+        "Initial predicate",
+        "StartHandoff",
+        "BeginOpen",
+        "CancelOpening",
+        "SuccessfulOpen"
+      ]
+    },
+    {
+      "model": "AdvancedPeerLifecycle",
+      "violated": "RetirementBarrier",
+      "trace_states": 4,
+      "before": "/\\ reaping = {} /\\ pool' = \"returned\"",
+      "after": "/\\ TRUE /\\ pool' = \"returned\"",
+      "trace_actions": [
+        "Initial predicate",
+        "Next",
+        "Next",
+        "Next"
+      ]
+    },
+    {
+      "model": "AdvancedPeerLifecycle",
+      "violated": "RetirementBarrier",
+      "trace_states": 5,
+      "before": "reaping' = IF refs[h] = 1 /\\ pool = \"open\" THEN reaping \\cup {h} ELSE reaping",
+      "after": "reaping' = reaping",
+      "trace_actions": [
+        "Initial predicate",
+        "Next",
+        "Next",
+        "Next",
+        "Next"
+      ]
+    },
+    {
+      "model": "AdvancedPeerLifecycle",
+      "violated": "RetirementBarrier",
+      "trace_states": 4,
+      "before": "reaping' = reaping \\cup IdlePeers",
+      "after": "reaping' = reaping",
+      "trace_actions": [
+        "Initial predicate",
+        "Next",
+        "Next",
+        "Next"
+      ]
+    },
+    {
+      "model": "AdvancedPeerLifecycle",
+      "violated": "CancellationKeepsPeer",
+      "trace_states": 2,
+      "before": "CancelStream(h) == Release(h, FALSE)",
+      "after": "CancelStream(h) == Release(h, TRUE)",
+      "trace_actions": [
+        "Initial predicate",
+        "Next"
+      ]
+    },
+    {
+      "model": "AdvancedPeerLifecycle",
+      "violated": "StaleTimerHarmless",
+      "trace_states": 5,
+      "before": "IF h \\in IdlePeers /\\ t = idle[h]",
+      "after": "IF h \\in IdlePeers",
+      "trace_actions": [
+        "Initial predicate",
+        "Next",
+        "Next",
+        "Next",
+        "Next"
+      ]
+    },
+    {
+      "model": "PacketGateway",
+      "violated": "ListenerSealed",
+      "trace_states": 4,
+      "before": "CanAccept == listener = \"open\"",
+      "after": "CanAccept == listener \\in {\"open\",\"closing\"}",
+      "trace_actions": [
+        "Initial predicate",
+        "Start",
+        "BeginStop",
+        "Accept"
+      ]
+    },
+    {
+      "model": "PacketGateway",
+      "violated": "AdmissionSealed",
+      "trace_states": 6,
+      "before": "CanAdmit == peer = \"live\"",
+      "after": "CanAdmit == peer \\in {\"live\",\"draining\"}",
+      "trace_actions": [
+        "Initial predicate",
+        "Start",
+        "Accept",
+        "RegisterPeer",
+        "SealPeer",
+        "Admit"
+      ]
+    },
+    {
+      "model": "PacketGateway",
+      "violated": "WorkerBarrier",
+      "trace_states": 7,
+      "before": "peer = \"draining\" /\\ workers = Idle /\\ writing = {}",
+      "after": "peer = \"draining\" /\\ writing = {}",
+      "trace_actions": [
+        "Initial predicate",
+        "Start",
+        "Accept",
+        "RegisterPeer",
+        "Admit",
+        "SealPeer",
+        "JoinPeer"
+      ]
+    },
+    {
+      "model": "PacketGateway",
+      "violated": "FrameIntegrity",
+      "trace_states": 6,
+      "before": "CanWrite == writing = {}",
+      "after": "CanWrite == TRUE",
+      "trace_actions": [
+        "Initial predicate",
+        "Start",
+        "Accept",
+        "RegisterPeer",
+        "WriteHeader",
+        "WriteHeader"
+      ]
+    },
+    {
+      "model": "PacketGateway",
+      "violated": "Drained",
+      "trace_states": 7,
+      "before": "listener = \"joining\" /\\ peer = \"none\"",
+      "after": "listener = \"joining\"",
+      "trace_actions": [
+        "Initial predicate",
+        "Start",
+        "Accept",
+        "RegisterPeer",
+        "BeginStop",
+        "WaitForPeers",
+        "StopComplete"
+      ]
+    },
+    {
+      "model": "SystemRoutes",
+      "violated": "Authorized",
+      "trace_states": 3,
+      "before": "IF valid THEN \"authorized\"",
+      "after": "IF TRUE THEN \"authorized\"",
+      "trace_actions": [
+        "Initial predicate",
+        "Start",
+        "Authenticate"
+      ]
+    },
+    {
+      "model": "SystemRoutes",
+      "violated": "NoLateClaims",
+      "trace_states": 6,
+      "before": "phase=\"setup\" /\\ ~cancelled /\\ h",
+      "after": "phase=\"setup\" /\\ h",
+      "trace_actions": [
+        "Initial predicate",
+        "Start",
+        "Authenticate",
+        "Configure",
+        "Revoke",
+        "Claim"
+      ]
+    },
+    {
+      "model": "SystemRoutes",
+      "violated": "ExternalOwnership",
+      "trace_states": 4,
+      "before": "IF table[h]=\"utun\" THEN \"absent\" ELSE table[h]",
+      "after": "\"absent\"",
+      "trace_actions": [
+        "Initial predicate",
+        "Start",
+        "Authenticate",
+        "Detach"
+      ]
+    },
+    {
+      "model": "SystemRoutes",
+      "violated": "Restored",
+      "trace_states": 7,
+      "before": "IF table[h]=\"utun\" THEN \"absent\" ELSE table[h]",
+      "after": "table[h]",
+      "trace_actions": [
+        "Initial predicate",
+        "Start",
+        "Authenticate",
+        "Configure",
+        "Claim",
+        "BeginClose",
+        "Detach"
+      ]
+    },
+    {
+      "model": "SystemRoutes",
+      "violated": "ReadyAfterSetup",
+      "trace_states": 5,
+      "before": "phase=\"setup\" /\\ ~cancelled /\\ writes=Hosts",
+      "after": "phase=\"setup\" /\\ ~cancelled",
+      "trace_actions": [
+        "Initial predicate",
+        "Start",
+        "Authenticate",
+        "Configure",
+        "Publish"
+      ]
+    },
+    {
+      "model": "PonteBridge",
+      "violated": "ActiveValid",
+      "trace_states": 3,
+      "before": "IF Usable(pending,debug) THEN pending ELSE active",
+      "after": "pending",
+      "trace_actions": [
+        "Initial predicate",
+        "Stage",
+        "Publish"
+      ]
+    },
+    {
+      "model": "PonteBridge",
+      "violated": "NoFailedCloudDirect",
+      "trace_states": 5,
+      "before": "IF ok THEN \"proxied\" ELSE \"failed\"",
+      "after": "IF ok THEN \"proxied\" ELSE \"direct\"",
+      "trace_actions": [
+        "Initial predicate",
+        "Stage",
+        "Publish",
+        "Begin",
+        "Result"
+      ]
+    },
+    {
+      "model": "NativeStore",
+      "violated": "FreshReadsAndWrites",
+      "trace_states": 4,
+      "before": "accept == live /\\ gen=owner /\\ unchanged",
+      "after": "accept == live /\\ gen=owner",
+      "trace_actions": [
+        "Initial predicate",
+        "Open",
+        "Other",
+        "Commit"
+      ]
+    },
+    {
+      "model": "NativeScript",
+      "violated": "CurrentResult",
+      "trace_states": 6,
+      "before": "phase[j]=\"reaped\" /\\ (live /\\ owner[j]=gen)",
+      "after": "phase[j]=\"reaped\" /\\ TRUE",
+      "trace_actions": [
+        "Initial predicate",
+        "Admit",
+        "Start",
+        "Reload",
+        "Reap",
+        "Publish"
+      ]
+    },
+    {
+      "model": "DomainRuleOrder",
+      "violated": "SameFirstRule",
+      "trace_states": 4,
+      "before": "IF @=None THEN n+1 ELSE @",
+      "after": "n+1",
+      "trace_actions": [
+        "Initial predicate",
+        "Compile",
+        "Compile",
+        "Compile"
+      ]
+    },
+    {
+      "model": "ScriptCallbacks",
+      "violated": "Capacity",
+      "trace_states": 4,
+      "before": "Cardinality(Pending) < Slots",
+      "after": "TRUE",
+      "trace_actions": [
+        "Initial predicate",
+        "Admit",
+        "Admit",
+        "Admit"
+      ]
+    },
+    {
+      "model": "ScriptCallbacks",
+      "violated": "NoLateDispatch",
+      "trace_states": 5,
+      "before": "live /\\ phase[c] = \"queued\"",
+      "after": "phase[c] = \"queued\"",
+      "trace_actions": [
+        "Initial predicate",
+        "Admit",
+        "Cancel",
+        "Enqueue",
+        "Invoke"
+      ]
+    },
+    {
+      "model": "SnellWorker",
+      "violated": "ActiveWorker",
+      "trace_states": 5,
+      "before": "LET expired == Active = {} /\\ n = serial IN",
+      "after": "LET expired == TRUE IN",
+      "trace_actions": [
+        "Initial predicate",
+        "Acquire",
+        "Release",
+        "Acquire",
+        "Next"
+      ]
+    },
+    {
+      "model": "SnellWorker",
+      "violated": "CarrierPinned",
+      "trace_states": 2,
+      "before": "/\\ k = configured",
+      "after": "/\\ TRUE",
+      "trace_actions": [
+        "Initial predicate",
+        "Acquire"
+      ]
+    },
+    {
+      "model": "DeviceAdmission",
+      "violated": "AdmissionVerified",
+      "trace_states": 5,
+      "before": "LET ok == ~stopping /\\ verified[r] = generation IN",
+      "after": "LET ok == ~stopping IN",
+      "trace_actions": [
+        "Initial predicate",
+        "Check",
+        "StartDial",
+        "Reload",
+        "Publish"
+      ]
+    },
+    {
+      "model": "EnhancedAttribution",
+      "violated": "PrivateListener",
+      "trace_states": 2,
+      "before": "IF local /\\ enabled THEN",
+      "after": "IF enabled THEN",
+      "trace_actions": [
+        "Initial predicate",
+        "Open"
+      ]
+    },
+    {
+      "model": "EnhancedAttribution",
+      "violated": "TrustedServer",
+      "trace_states": 3,
+      "before": "IF proof = Binding\n",
+      "after": "IF TRUE\n",
+      "trace_actions": [
+        "Initial predicate",
+        "Open",
+        "CheckServer"
+      ]
+    },
+    {
+      "model": "EnhancedAttribution",
+      "violated": "TrustedOrigin",
+      "trace_states": 4,
+      "before": "IF proof = Binding /\\ body = s.origin",
+      "after": "IF body = s.origin",
+      "trace_actions": [
+        "Initial predicate",
+        "Open",
+        "CheckServer",
+        "CheckClient"
+      ]
+    },
+    {
+      "model": "EnhancedAttribution",
+      "violated": "TrustedOrigin",
+      "trace_states": 4,
+      "before": "IF proof = Binding /\\ body = s.origin",
+      "after": "IF proof = Binding",
+      "trace_actions": [
+        "Initial predicate",
+        "Open",
+        "CheckServer",
+        "CheckClient"
+      ]
+    },
+    {
+      "model": "EnhancedAttribution",
+      "violated": "AuthenticatedPin",
+      "trace_states": 5,
+      "before": "first == s.pinned = 0 /\\ tagged",
+      "after": "first == s.pinned = 0",
+      "trace_actions": [
+        "Initial predicate",
+        "Open",
+        "CheckServer",
+        "CheckClient",
+        "Datagram"
+      ]
+    },
+    {
+      "model": "EnhancedAttribution",
+      "violated": "BoundDatagram",
+      "trace_states": 6,
+      "before": "deliver == tagged /\\ (first \\/ port = s.pinned)",
+      "after": "deliver == tagged",
+      "trace_actions": [
+        "Initial predicate",
+        "Open",
+        "CheckServer",
+        "CheckClient",
+        "Datagram",
+        "Datagram"
+      ]
+    },
+    {
+      "model": "EnhancedAttribution",
+      "violated": "RoutingIdentity",
+      "trace_states": 5,
+      "before": "Original(subject) == subject",
+      "after": "Original(subject) == IF subject = \"unknown\" THEN \"relay\" ELSE subject",
+      "trace_actions": [
+        "Initial predicate",
+        "Open",
+        "CheckServer",
+        "CheckClient",
+        "Datagram"
+      ]
+    },
+    {
+      "model": "EnhancedFlow",
+      "violated": "StaleSafe",
+      "trace_states": 4,
+      "before": "IF requests[t]=\"fresh\" THEN (IF ok",
+      "after": "IF TRUE THEN (IF ok",
+      "trace_actions": [
+        "Initial predicate",
+        "Start",
+        "BeginStop",
+        "Callback"
+      ]
+    },
+    {
+      "model": "EnhancedFlow",
+      "violated": "OneClose",
+      "trace_states": 6,
+      "before": "Once(n) == IF n=0 THEN n+1 ELSE n",
+      "after": "Once(n) == n+1",
+      "trace_actions": [
+        "Initial predicate",
+        "Start",
+        "Callback",
+        "Admit",
+        "Finish",
+        "Finish"
+      ]
+    },
+    {
+      "model": "SmartAffinity",
+      "violated": "CurrentFeedbackOnly",
+      "trace_states": 5,
+      "before": "accepted == valid",
+      "after": "accepted == TRUE",
+      "trace_actions": [
+        "Initial predicate",
+        "Bind",
+        "Admit",
+        "Bind",
+        "Feedback"
+      ]
+    },
+    {
+      "model": "ModuleOverlay",
+      "violated": "FreshEditor",
+      "trace_states": 7,
+      "before": "phase=\"idle\" /\\ drafts[e]=visible /\\ v",
+      "after": "phase=\"idle\" /\\ drafts[e] # Empty /\\ v",
+      "trace_actions": [
+        "Initial predicate",
+        "Open",
+        "Begin",
+        "Validate",
+        "Accept",
+        "Commit",
+        "Begin"
+      ]
+    },
+    {
+      "model": "DHCPLease",
+      "violated": "Persistence",
+      "trace_states": 3,
+      "before": "published'=next",
+      "after": "published'=published",
+      "trace_actions": [
+        "Initial predicate",
+        "Start",
+        "Offer"
+      ]
+    },
+    {
+      "model": "ScriptJobs",
+      "violated": "CurrentWrites",
+      "trace_states": 5,
+      "before": "(live /\\ owner[j]=gen)",
+      "after": "TRUE",
+      "trace_actions": [
+        "Initial predicate",
+        "Admit",
+        "Start",
+        "Reload",
+        "Commit"
+      ]
+    },
+    {
+      "model": "ScriptJobs",
+      "violated": "Sealed",
+      "trace_states": 3,
+      "before": "live /\\ phase[j]=\"idle\"",
+      "after": "phase[j]=\"idle\"",
+      "trace_actions": [
+        "Initial predicate",
+        "Close",
+        "Admit"
+      ]
+    },
+    {
+      "model": "ScriptJobs",
+      "violated": "AtomicStore",
+      "trace_states": 4,
+      "before": "disk'=value'",
+      "after": "disk'=disk",
+      "trace_actions": [
+        "Initial predicate",
+        "Admit",
+        "Start",
+        "Commit"
+      ]
+    },
+    {
+      "model": "H2Pool",
+      "violated": "NoGrantsAfterRetire",
+      "trace_states": 4,
+      "before": "publish => ~retired",
+      "after": "TRUE",
+      "trace_actions": [
+        "Initial predicate",
+        "Start",
+        "Retire",
+        "Finish"
+      ]
+    },
+    {
+      "model": "H2Pool",
+      "violated": "StaleCallbackHarmless",
+      "trace_states": 7,
+      "before": "IF phase[p] = Live /\\ count[p] = 0 /\\ idle[p] = t",
+      "after": "IF phase[p] = Live /\\ count[p] = 0",
+      "trace_actions": [
+        "Initial predicate",
+        "Start",
+        "Finish",
+        "Release",
+        "Reserve",
+        "Release",
+        "Fire"
+      ]
+    },
+    {
+      "model": "RuleSnapshot",
+      "violated": "OneSnapshotPerDecision",
+      "trace_states": 7,
+      "before": "reader.resource \\subseteq reader.view",
+      "after": "reader.resource \\subseteq versions[reader.gen]",
+      "trace_actions": [
+        "Initial predicate",
+        "Admit",
+        "Pin",
+        "First",
+        "Start",
+        "Finish",
+        "Second"
+      ]
+    },
+    {
+      "model": "RuleSnapshot",
+      "violated": "RetiredSnapshotFrozen",
+      "trace_states": 4,
+      "before": "g=active /\\ g \\notin retired",
+      "after": "TRUE",
+      "trace_actions": [
+        "Initial predicate",
+        "Start",
+        "Stop",
+        "Finish"
+      ]
+    },
+    {
+      "model": "RuleSnapshot",
+      "violated": "NoLostPublications",
+      "trace_states": 5,
+      "before": "versions EXCEPT ![g]=@ \\cup {r}",
+      "after": "versions EXCEPT ![g]={r}",
+      "trace_actions": [
+        "Initial predicate",
+        "Start",
+        "Finish",
+        "Start",
+        "Finish"
+      ]
+    },
+    {
+      "model": "RuleSnapshot",
+      "violated": "SelectionAtAdmission",
+      "trace_states": 6,
+      "before": "!.used=reader.choice",
+      "after": "!.used=selected",
+      "trace_actions": [
+        "Initial predicate",
+        "Admit",
+        "Pin",
+        "First",
+        "Choose",
+        "Second"
+      ]
+    },
+    {
+      "model": "ProfileSwitch",
+      "violated": "CoreAgreement",
+      "trace_states": 6,
+      "before": "core' = Off /\\ txn' = Blank /\\ jobs' = Revoke(jobs,None)",
+      "after": "core' = core /\\ txn' = Blank /\\ jobs' = Revoke(jobs,None)",
+      "trace_actions": [
+        "Initial predicate",
+        "Start",
+        "LocalChange",
+        "Send",
+        "ApplyAtCore",
+        "Uncertain"
+      ]
+    },
+    {
+      "model": "ProfileSwitch",
+      "violated": "StaleSafe",
+      "trace_states": 4,
+      "before": "IF jobs[i].state = \"fresh\" /\\ txn.phase = \"idle\"",
+      "after": "IF txn.phase = \"idle\"",
+      "trace_actions": [
+        "Initial predicate",
+        "Launch",
+        "Start",
+        "DownloadReturn"
+      ]
+    },
+    {
+      "model": "GeoCountrySwitch",
+      "violated": "CurrentRevisionOnly",
+      "trace_states": 4,
+      "before": "valid /\\ jobs[j].base = revision",
+      "after": "valid",
+      "trace_actions": [
+        "Initial predicate",
+        "Start",
+        "Reload",
+        "Finish"
+      ]
+    },
+    {
+      "model": "GeoCountrySwitch",
+      "violated": "CurrentRevisionOnly",
+      "trace_states": 5,
+      "before": "valid /\\ jobs[j].base = revision",
+      "after": "valid /\\ (jobs[j].base = revision \\/ country \\in Jobs)",
+      "trace_actions": [
+        "Initial predicate",
+        "Start",
+        "Start",
+        "Finish",
+        "Finish"
+      ]
+    },
+    {
+      "model": "GeoCountrySwitch",
+      "violated": "ValidatedOnly",
+      "trace_states": 3,
+      "before": "valid /\\ jobs[j].base = revision",
+      "after": "jobs[j].base = revision",
+      "trace_actions": [
+        "Initial predicate",
+        "Start",
+        "Finish"
+      ]
+    },
+    {
+      "model": "GeoCountrySwitch",
+      "violated": "OneWinnerPerRevision",
+      "trace_states": 5,
+      "before": "THEN /\\ country' = j /\\ revision' = revision + 1",
+      "after": "THEN /\\ country' = j /\\ revision' = revision",
+      "trace_actions": [
+        "Initial predicate",
+        "Start",
+        "Finish",
+        "Start",
+        "Finish"
+      ]
+    },
+    {
+      "model": "GeoCountrySwitch",
+      "violated": "DecisionKeepsSnapshot",
+      "trace_states": 4,
+      "before": "![r].second = readers[r].first",
+      "after": "![r].second = country",
+      "trace_actions": [
+        "Initial predicate",
+        "BeginDecision",
+        "Reload",
+        "EndDecision"
+      ]
+    },
+    {
+      "model": "GeoCountrySwitch",
+      "violated": "PinsCurrentCountry",
+      "trace_states": 3,
+      "before": "![r].first = country",
+      "after": "![r].first = 0",
+      "trace_actions": [
+        "Initial predicate",
+        "Reload",
+        "BeginDecision"
+      ]
+    },
+    {
+      "model": "GeoCountrySwitch",
+      "violated": "RejectedPreservesView",
+      "trace_states": 3,
+      "before": "ELSE /\\ country' = country",
+      "after": "ELSE /\\ country' = j",
+      "trace_actions": [
+        "Initial predicate",
+        "Start",
+        "Finish"
+      ]
+    },
+    {
+      "model": "GeoCountrySwitch",
+      "violated": "SessionPreserved",
+      "trace_states": 4,
+      "before": "session' = session /\\ bytes' = bytes",
+      "after": "session' = FALSE /\\ bytes' = bytes",
+      "trace_actions": [
+        "Initial predicate",
+        "Start",
+        "ToggleSession",
+        "Finish"
+      ]
+    },
+    {
+      "model": "GeoCountrySwitch",
+      "violated": "CounterPreserved",
+      "trace_states": 5,
+      "before": "session' = session /\\ bytes' = bytes",
+      "after": "session' = session /\\ bytes' = 0",
+      "trace_actions": [
+        "Initial predicate",
+        "Start",
+        "ToggleSession",
+        "Transfer",
+        "Finish"
+      ]
+    }
+  ]
+}

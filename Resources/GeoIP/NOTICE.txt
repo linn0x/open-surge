@@ -1,0 +1,12 @@
+Open Surge includes the December 2026 IP to Country Lite and IP to ASN Lite
+databases created by DB-IP (https://db-ip.com/). DB-IP distributes this data
+under Creative Commons Attribution 4.0 International:
+https://creativecommons.org/licenses/by/4.0/
+
+IP to Country Lite: https://db-ip.com/db/download/ip-to-country-lite
+IP to ASN Lite: https://db-ip.com/db/download/ip-to-asn-lite
+
+The build decompresses the original databases without modifying their contents.
+Original downloads:
+https://download.db-ip.com/free/dbip-country-lite-2026-12.mmdb.gz
+https://download.db-ip.com/free/dbip-asn-lite-2026-12.mmdb.gz

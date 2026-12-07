@@ -1,0 +1,578 @@
+{
+  "ComparisonSHA256": "fb137c963a97a15b465bddce70b8c2020aa53a8cd052dca42c498781bacef4f8",
+  "DomainRules": 0,
+  "OpenOnly": true,
+  "Label": "paired-small-long",
+  "UTC": "2026-11-23T13:23:53Z",
+  "CoreSHA256": "716810ca204dd5b6c06632a6b3ffb63b733d139506244552cde399b5f9d8f284",
+  "Go": "go1.24.2",
+  "Platform": "darwin/arm64",
+  "VendorMode": "",
+  "VendorRoute": null,
+  "Concurrency": 8,
+  "ShortPerRound": 150,
+  "ConcurrentPerRound": 1200,
+  "BulkPerRound": 24,
+  "Warmup": {
+    "baseline": {
+      "Attempts": 3,
+      "Successes": 3,
+      "OriginRequests": 3,
+      "Seconds": 0.012306666,
+      "P50ms": 3.785917,
+      "P95ms": 4.913542,
+      "RequestsPerSec": 243.7703273981759
+    },
+    "candidate": {
+      "Attempts": 3,
+      "Successes": 3,
+      "OriginRequests": 3,
+      "Seconds": 0.009550209,
+      "P50ms": 2.870125,
+      "P95ms": 3.877959,
+      "RequestsPerSec": 314.1292509933552
+    }
+  },
+  "Rounds": [
+    {
+      "Order": [
+        "baseline",
+        "candidate"
+      ],
+      "Results": {
+        "baseline": {
+          "bulk": {
+            "Attempts": 24,
+            "Successes": 24,
+            "OriginRequests": 24,
+            "Seconds": 0.097123042,
+            "P50ms": 4.019833,
+            "P95ms": 4.23125,
+            "RequestsPerSec": 247.1092287245286,
+            "MiBPerSec": 247.1092287245286
+          },
+          "concurrent": {
+            "Attempts": 1200,
+            "Successes": 1200,
+            "OriginRequests": 1200,
+            "Seconds": 0.616992541,
+            "P50ms": 4.067792,
+            "P95ms": 4.539333,
+            "RequestsPerSec": 1944.9181639296348
+          },
+          "serial": {
+            "Attempts": 150,
+            "Successes": 150,
+            "OriginRequests": 150,
+            "Seconds": 0.122228875,
+            "P50ms": 0.74375,
+            "P95ms": 1.67075,
+            "RequestsPerSec": 1227.2059282227706
+          }
+        },
+        "candidate": {
+          "bulk": {
+            "Attempts": 24,
+            "Successes": 24,
+            "OriginRequests": 24,
+            "Seconds": 0.097016167,
+            "P50ms": 4.026625,
+            "P95ms": 4.189542,
+            "RequestsPerSec": 247.3814493207096,
+            "MiBPerSec": 247.3814493207096
+          },
+          "concurrent": {
+            "Attempts": 1200,
+            "Successes": 1200,
+            "OriginRequests": 1200,
+            "Seconds": 0.665713959,
+            "P50ms": 4.042833,
+            "P95ms": 4.482333,
+            "RequestsPerSec": 1802.5759919509214
+          },
+          "serial": {
+            "Attempts": 150,
+            "Successes": 150,
+            "OriginRequests": 150,
+            "Seconds": 0.109746541,
+            "P50ms": 0.718625,
+            "P95ms": 0.811375,
+            "RequestsPerSec": 1366.7856739102147
+          }
+        }
+      }
+    },
+    {
+      "Order": [
+        "candidate",
+        "baseline"
+      ],
+      "Results": {
+        "baseline": {
+          "bulk": {
+            "Attempts": 24,
+            "Successes": 24,
+            "OriginRequests": 24,
+            "Seconds": 0.102829125,
+            "P50ms": 3.997708,
+            "P95ms": 4.435083,
+            "RequestsPerSec": 233.3969096790428,
+            "MiBPerSec": 233.3969096790428
+          },
+          "concurrent": {
+            "Attempts": 1200,
+            "Successes": 1200,
+            "OriginRequests": 1200,
+            "Seconds": 0.624191625,
+            "P50ms": 4.095083,
+            "P95ms": 4.607583,
+            "RequestsPerSec": 1922.486544096134
+          },
+          "serial": {
+            "Attempts": 150,
+            "Successes": 150,
+            "OriginRequests": 150,
+            "Seconds": 0.125143916,
+            "P50ms": 0.735084,
+            "P95ms": 1.48625,
+            "RequestsPerSec": 1198.6199952381226
+          }
+        },
+        "candidate": {
+          "bulk": {
+            "Attempts": 24,
+            "Successes": 24,
+            "OriginRequests": 24,
+            "Seconds": 0.097819584,
+            "P50ms": 4.050416,
+            "P95ms": 4.280958,
+            "RequestsPerSec": 245.34964286905983,
+            "MiBPerSec": 245.34964286905983
+          },
+          "concurrent": {
+            "Attempts": 1200,
+            "Successes": 1200,
+            "OriginRequests": 1200,
+            "Seconds": 0.646283375,
+            "P50ms": 4.060208,
+            "P95ms": 4.488125,
+            "RequestsPerSec": 1856.770646467581
+          },
+          "serial": {
+            "Attempts": 150,
+            "Successes": 150,
+            "OriginRequests": 150,
+            "Seconds": 0.113191042,
+            "P50ms": 0.729167,
+            "P95ms": 0.922042,
+            "RequestsPerSec": 1325.193207427139
+          }
+        }
+      }
+    },
+    {
+      "Order": [
+        "baseline",
+        "candidate"
+      ],
+      "Results": {
+        "baseline": {
+          "bulk": {
+            "Attempts": 24,
+            "Successes": 24,
+            "OriginRequests": 24,
+            "Seconds": 0.096779375,
+            "P50ms": 3.977041,
+            "P95ms": 4.257334,
+            "RequestsPerSec": 247.9867223775727,
+            "MiBPerSec": 247.9867223775727
+          },
+          "concurrent": {
+            "Attempts": 1200,
+            "Successes": 1200,
+            "OriginRequests": 1200,
+            "Seconds": 0.662197542,
+            "P50ms": 4.067958,
+            "P95ms": 4.516917,
+            "RequestsPerSec": 1812.148073482278
+          },
+          "serial": {
+            "Attempts": 150,
+            "Successes": 150,
+            "OriginRequests": 150,
+            "Seconds": 0.111482209,
+            "P50ms": 0.727,
+            "P95ms": 0.827958,
+            "RequestsPerSec": 1345.506169509074
+          }
+        },
+        "candidate": {
+          "bulk": {
+            "Attempts": 24,
+            "Successes": 2,
+            "OriginRequests": 2,
+            "Seconds": 0.182340666,
+            "Errors": {
+              "HTTP 502": 5,
+              "proxyconnect tcp: dial tcp4 127.0.0.1:64392: connect: can't assign requested address": 17
+            },
+            "P50ms": 4.985208,
+            "P95ms": 33.29925,
+            "RequestsPerSec": 10.96848028404152,
+            "MiBPerSec": 10.96848028404152
+          },
+          "concurrent": {
+            "Attempts": 1200,
+            "Successes": 1138,
+            "OriginRequests": 1138,
+            "Seconds": 1.045836042,
+            "Errors": {
+              "HTTP 502": 3,
+              "proxyconnect tcp: dial tcp4 127.0.0.1:64392: connect: can't assign requested address": 59
+            },
+            "P50ms": 4.155292,
+            "P95ms": 6.242166,
+            "RequestsPerSec": 1088.1246718402922
+          },
+          "serial": {
+            "Attempts": 150,
+            "Successes": 150,
+            "OriginRequests": 150,
+            "Seconds": 0.116532416,
+            "P50ms": 0.725375,
+            "P95ms": 0.886375,
+            "RequestsPerSec": 1287.1954873054378
+          }
+        }
+      }
+    },
+    {
+      "Order": [
+        "candidate",
+        "baseline"
+      ],
+      "Results": {
+        "baseline": {
+          "bulk": {
+            "Attempts": 24,
+            "Successes": 2,
+            "OriginRequests": 2,
+            "Seconds": 0.199379833,
+            "Errors": {
+              "HTTP 502": 11,
+              "proxyconnect tcp: dial tcp4 127.0.0.1:64388: connect: can't assign requested address": 11
+            },
+            "P50ms": 6.902292,
+            "P95ms": 19.930958,
+            "RequestsPerSec": 10.031104800855159,
+            "MiBPerSec": 10.031104800855159
+          },
+          "concurrent": {
+            "Attempts": 1200,
+            "Successes": 22,
+            "OriginRequests": 22,
+            "Seconds": 5.443628125,
+            "Errors": {
+              "HTTP 502": 11,
+              "proxyconnect tcp: dial tcp4 127.0.0.1:64388: connect: can't assign requested address": 1167
+            },
+            "P50ms": 46.698416,
+            "P95ms": 1990.676041,
+            "RequestsPerSec": 4.041422282129163
+          },
+          "serial": {
+            "Attempts": 150,
+            "Successes": 9,
+            "OriginRequests": 9,
+            "Seconds": 1.039096959,
+            "Errors": {
+              "HTTP 502": 37,
+              "proxyconnect tcp: dial tcp4 127.0.0.1:64388: connect: can't assign requested address": 104
+            },
+            "P50ms": 2.296167,
+            "P95ms": 9.74875,
+            "RequestsPerSec": 8.661366893674067
+          }
+        },
+        "candidate": {
+          "bulk": {
+            "Attempts": 24,
+            "Successes": 1,
+            "OriginRequests": 1,
+            "Seconds": 0.222630875,
+            "Errors": {
+              "HTTP 502": 17,
+              "proxyconnect tcp: dial tcp4 127.0.0.1:64392: connect: can't assign requested address": 6
+            },
+            "P50ms": 15.668708,
+            "P95ms": 15.668708,
+            "RequestsPerSec": 4.491739970927213,
+            "MiBPerSec": 4.491739970927213
+          },
+          "concurrent": {
+            "Attempts": 1200,
+            "Successes": 34,
+            "OriginRequests": 34,
+            "Seconds": 5.7744986659999995,
+            "Errors": {
+              "HTTP 502": 9,
+              "proxyconnect tcp: dial tcp4 127.0.0.1:64392: connect: can't assign requested address": 1157
+            },
+            "P50ms": 115.241791,
+            "P95ms": 2009.331292,
+            "RequestsPerSec": 5.887957027367682
+          },
+          "serial": {
+            "Attempts": 150,
+            "Successes": 14,
+            "OriginRequests": 14,
+            "Seconds": 1.167660333,
+            "Errors": {
+              "HTTP 502": 76,
+              "proxyconnect tcp: dial tcp4 127.0.0.1:64392: connect: can't assign requested address": 60
+            },
+            "P50ms": 1.768875,
+            "P95ms": 19.636958,
+            "RequestsPerSec": 11.989788129592993
+          }
+        }
+      }
+    },
+    {
+      "Order": [
+        "baseline",
+        "candidate"
+      ],
+      "Results": {
+        "baseline": {
+          "bulk": {
+            "Attempts": 24,
+            "Successes": 0,
+            "OriginRequests": 0,
+            "Seconds": 0.127833083,
+            "Errors": {
+              "proxyconnect tcp: dial tcp4 127.0.0.1:64388: connect: can't assign requested address": 24
+            }
+          },
+          "concurrent": {
+            "Attempts": 1200,
+            "Successes": 38,
+            "OriginRequests": 38,
+            "Seconds": 7.180895791,
+            "Errors": {
+              "HTTP 502": 17,
+              "proxyconnect tcp: dial tcp4 127.0.0.1:64388: connect: can't assign requested address": 1145
+            },
+            "P50ms": 103.16275,
+            "P95ms": 1809.284791,
+            "RequestsPerSec": 5.291818890844561
+          },
+          "serial": {
+            "Attempts": 150,
+            "Successes": 14,
+            "OriginRequests": 14,
+            "Seconds": 0.776887125,
+            "Errors": {
+              "HTTP 502": 13,
+              "proxyconnect tcp: dial tcp4 127.0.0.1:64388: connect: can't assign requested address": 123
+            },
+            "P50ms": 0.691292,
+            "P95ms": 3.249583,
+            "RequestsPerSec": 18.020635880662844
+          }
+        },
+        "candidate": {
+          "bulk": {
+            "Attempts": 24,
+            "Successes": 24,
+            "OriginRequests": 24,
+            "Seconds": 0.1482525,
+            "P50ms": 3.989875,
+            "P95ms": 5.172166,
+            "RequestsPerSec": 161.88597156877623,
+            "MiBPerSec": 161.88597156877623
+          },
+          "concurrent": {
+            "Attempts": 1200,
+            "Successes": 854,
+            "OriginRequests": 854,
+            "Seconds": 2.548397042,
+            "Errors": {
+              "HTTP 502": 3,
+              "proxyconnect tcp: dial tcp4 127.0.0.1:64392: connect: can't assign requested address": 343
+            },
+            "P50ms": 3.916625,
+            "P95ms": 4.573,
+            "RequestsPerSec": 335.11261625455927
+          },
+          "serial": {
+            "Attempts": 150,
+            "Successes": 0,
+            "OriginRequests": 0,
+            "Seconds": 0.889682583,
+            "Errors": {
+              "proxyconnect tcp: dial tcp4 127.0.0.1:64392: connect: can't assign requested address": 150
+            }
+          }
+        }
+      }
+    },
+    {
+      "Order": [
+        "candidate",
+        "baseline"
+      ],
+      "Results": {
+        "baseline": {
+          "bulk": {
+            "Attempts": 24,
+            "Successes": 24,
+            "OriginRequests": 24,
+            "Seconds": 0.096217042,
+            "P50ms": 3.993833,
+            "P95ms": 4.132583,
+            "RequestsPerSec": 249.4360614411738,
+            "MiBPerSec": 249.4360614411738
+          },
+          "concurrent": {
+            "Attempts": 1200,
+            "Successes": 1200,
+            "OriginRequests": 1200,
+            "Seconds": 0.693382292,
+            "P50ms": 4.067625,
+            "P95ms": 4.613458,
+            "RequestsPerSec": 1730.6470237921797
+          },
+          "serial": {
+            "Attempts": 150,
+            "Successes": 150,
+            "OriginRequests": 150,
+            "Seconds": 0.164255334,
+            "P50ms": 0.752584,
+            "P95ms": 1.066959,
+            "RequestsPerSec": 913.2123526655153
+          }
+        },
+        "candidate": {
+          "bulk": {
+            "Attempts": 24,
+            "Successes": 24,
+            "OriginRequests": 24,
+            "Seconds": 0.100361083,
+            "P50ms": 4.178167,
+            "P95ms": 4.573917,
+            "RequestsPerSec": 239.13651868423938,
+            "MiBPerSec": 239.13651868423938
+          },
+          "concurrent": {
+            "Attempts": 1200,
+            "Successes": 974,
+            "OriginRequests": 974,
+            "Seconds": 1.937178625,
+            "Errors": {
+              "proxyconnect tcp: dial tcp4 127.0.0.1:64392: connect: can't assign requested address": 226
+            },
+            "P50ms": 4.053042,
+            "P95ms": 4.726291,
+            "RequestsPerSec": 502.79307619347696
+          },
+          "serial": {
+            "Attempts": 150,
+            "Successes": 150,
+            "OriginRequests": 150,
+            "Seconds": 0.110218917,
+            "P50ms": 0.702208,
+            "P95ms": 0.863709,
+            "RequestsPerSec": 1360.927906776656
+          }
+        }
+      }
+    }
+  ],
+  "Aggregate": {
+    "baseline": {
+      "bulk": {
+        "Attempts": 144,
+        "Successes": 98,
+        "OriginRequests": 98,
+        "Seconds": 0.7201615,
+        "Errors": {
+          "HTTP 502": 11,
+          "proxyconnect tcp: dial tcp4 127.0.0.1:64388: connect: can't assign requested address": 35
+        },
+        "P50ms": 4.001458,
+        "P95ms": 4.639375,
+        "RequestsPerSec": 136.08058747933623,
+        "MiBPerSec": 136.08058747933623
+      },
+      "concurrent": {
+        "Attempts": 7200,
+        "Successes": 4860,
+        "OriginRequests": 4860,
+        "Seconds": 15.221287916,
+        "Errors": {
+          "HTTP 502": 28,
+          "proxyconnect tcp: dial tcp4 127.0.0.1:64388: connect: can't assign requested address": 2312
+        },
+        "P50ms": 4.077042,
+        "P95ms": 4.676833,
+        "RequestsPerSec": 319.289670284166
+      },
+      "serial": {
+        "Attempts": 900,
+        "Successes": 623,
+        "OriginRequests": 623,
+        "Seconds": 2.339094418,
+        "Errors": {
+          "HTTP 502": 50,
+          "proxyconnect tcp: dial tcp4 127.0.0.1:64388: connect: can't assign requested address": 227
+        },
+        "P50ms": 0.739417,
+        "P95ms": 1.45575,
+        "RequestsPerSec": 266.34239097226555
+      }
+    },
+    "candidate": {
+      "bulk": {
+        "Attempts": 144,
+        "Successes": 99,
+        "OriginRequests": 99,
+        "Seconds": 0.8484208750000001,
+        "Errors": {
+          "HTTP 502": 22,
+          "proxyconnect tcp: dial tcp4 127.0.0.1:64392: connect: can't assign requested address": 23
+        },
+        "P50ms": 4.050416,
+        "P95ms": 4.985208,
+        "RequestsPerSec": 116.68736934366447,
+        "MiBPerSec": 116.68736934366447
+      },
+      "concurrent": {
+        "Attempts": 7200,
+        "Successes": 5400,
+        "OriginRequests": 5400,
+        "Seconds": 12.617907708999999,
+        "Errors": {
+          "HTTP 502": 15,
+          "proxyconnect tcp: dial tcp4 127.0.0.1:64392: connect: can't assign requested address": 1785
+        },
+        "P50ms": 4.056083,
+        "P95ms": 5.036666,
+        "RequestsPerSec": 427.9631872840797
+      },
+      "serial": {
+        "Attempts": 900,
+        "Successes": 614,
+        "OriginRequests": 614,
+        "Seconds": 2.507031832,
+        "Errors": {
+          "HTTP 502": 76,
+          "proxyconnect tcp: dial tcp4 127.0.0.1:64392: connect: can't assign requested address": 210
+        },
+        "P50ms": 0.721792,
+        "P95ms": 0.9165,
+        "RequestsPerSec": 244.91113043035347
+      }
+    }
+  }
+}
