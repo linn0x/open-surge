@@ -210,7 +210,7 @@ private final class MockCoreController: @unchecked Sendable {
       if let next = body["name"] as? String { selectedPolicy = next }
       return (200, [:])
     case ("POST", "/v1/policy_groups/test"):
-      return (200, ["delays": ["HK-01": 28, "JP-01": 45]])
+      return (200, ["delays": ["HK-01": 28, "JP-01": 45], "received": body])
     case ("GET", "/rules"):
       return (
         200,
@@ -252,7 +252,7 @@ final class CLITests: XCTestCase {
     let tools = try decodeJSON(OpenSurgeCLI.run(["mcp", "tools", "--read-only", "--json"]))
     let definitions = try XCTUnwrap(tools["tools"] as? [[String: Any]])
     XCTAssertEqual(Set(definitions.compactMap { $0["name"] as? String }),
-      ["status", "policies", "traffic", "rules", "dns", "connections", "recent_connections"])
+      ["status", "policies", "traffic", "rules", "dns", "connections", "recent_connections", "profiles", "explain_route"])
     for flag in [true, false] {
       let result = try decodeJSON(OpenSurgeCLI.run(["mcp", "config"] + (flag ? ["--read-only"] : [])))
       let servers = try XCTUnwrap(result["mcpServers"] as? [String: [String: Any]])
@@ -442,6 +442,13 @@ final class CLITests: XCTestCase {
       try OpenSurgeCLI.run(["proxy", "test", "Proxy", "--group", "--json"], directory: dir))
     let delays = try XCTUnwrap(testJSON["delays"] as? [String: Int])
     XCTAssertEqual(delays["HK-01"], 28)
+    let probe = try LocalControl.call("test_policy", arguments: [
+      "name": "Proxy", "is_group": true, "timeout": 2750, "url": "https://probe.test/"
+    ], directory: dir)
+    let received = try XCTUnwrap(probe["received"] as? [String: Any])
+    XCTAssertEqual(received["group_name"] as? String, "Proxy")
+    XCTAssertEqual(received["timeout"] as? Int, 2750)
+    XCTAssertEqual(received["url"] as? String, "https://probe.test/")
 
     // conn list & kill
     let connJSON = try decodeJSON(

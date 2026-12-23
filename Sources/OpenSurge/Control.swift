@@ -169,6 +169,15 @@ enum LocalControl {
 
   static func call(_ action: String, arguments: Object = [:], directory: URL? = nil) throws -> Object {
     switch action {
+    case "explain_route":
+      return try request("/v1/rules/explain", body: arguments, directory: directory)
+    case "profiles":
+      let library = store(directory: directory)
+      return ["active": library.selected(), "profiles": library.names()]
+    case "manage_profile":
+      return try request("/v1/profile/manage", body: arguments, directory: directory, timeout: 125)
+    case "logs":
+      return try request("/v1/events", body: arguments, directory: directory)
     case "status":
       let (version, configs, counters) = try statusSnapshot(directory: directory)
       return [
@@ -219,16 +228,11 @@ enum LocalControl {
         throw AppError("Expected policy or group name.")
       }
       let isGroup = arguments["is_group"] as? Bool ?? false
-      if isGroup {
-        return try request(
-          "/v1/policy_groups/test", method: "POST", body: ["group_name": name],
-          directory: directory, timeout: 20)
-      }
-      var body: Object = ["policy_name": name]
+      var body: Object = [isGroup ? "group_name" : "policy_name": name]
       if let url = arguments["url"] as? String { body["url"] = url }
       if let timeout = arguments["timeout"] as? Int { body["timeout"] = timeout }
       return try request(
-        "/v1/policies/test", method: "POST", body: body, directory: directory, timeout: 20)
+        isGroup ? "/v1/policy_groups/test" : "/v1/policies/test", method: "POST", body: body, directory: directory, timeout: 20)
     case "dns_flush":
       return try request("/v1/dns/flush", method: "POST", body: Object(), directory: directory)
     case "kill_connection":
@@ -289,7 +293,27 @@ enum LocalControl {
     ] as Object,
   ]
 
+  private static func tool(_ name: String, _ description: String, _ properties: Object,
+                           required: [String] = [], readOnly: Bool = true) -> Object {
+    ["name": name, "description": description, "annotations": ["readOnlyHint": readOnly],
+     "inputSchema": ["type": "object", "properties": properties, "required": required, "additionalProperties": false] as Object]
+  }
+
   static let mcpToolDefinitions: [Object] = [
+    tool("explain_route", "Preview a route without connecting. Check incomplete before using the chain. Pass host=IP and hostname=domain for known DNS answers.", [
+      "host": ["type": "string"], "port": ["type": "integer", "minimum": 1, "maximum": 65535] as Object,
+      "network": ["type": "string", "enum": ["tcp","udp"]] as Object, "process": ["type": "string"],
+      "hostname": ["type": "string"], "sni": ["type": "string"], "signingID": ["type": "string"]
+    ], required: ["host"]),
+    tool("profiles", "List local profile names and active selection.", [:]),
+    tool("manage_profile", "show returns sensitive raw text. create/import activate a new profile. check parses text. update replaces active text. use switches. refresh downloads again. delete trashes an inactive profile.", [
+      "name": ["type": "string"], "action": ["type": "string", "enum": ["show","create","check","update","import","use","refresh","delete"]] as Object,
+      "text": ["type": "string"], "url": ["type": "string"]
+    ], required: ["action","name"], readOnly: false),
+    tool("logs", "Read recent engine events, oldest first. Reuse cursor for newer events. gap means the cursor expired.", [
+      "cursor": ["type": "string"], "filter": ["type": "string"],
+      "limit": ["type": "integer", "minimum": 1, "maximum": 200] as Object
+    ], readOnly: false),
     [
       "name": "status",
       "description": "Read the running engine version, outbound mode, port, and traffic totals.",
@@ -401,7 +425,13 @@ enum LocalControl {
   static func serve(directory: URL? = nil, readOnly: Bool = false) {
     let available = tools(readOnly: readOnly)
     let names = Set(available.compactMap { $0["name"] as? String })
-    func send(_ reply: Object) {
+    let uri = "opensurge://logs"
+    let output = NSLock()
+    var subscription: DispatchSourceTimer?
+    defer { subscription?.cancel() }
+    @Sendable func send(_ reply: Object) {
+      output.lock()
+      defer { output.unlock() }
       if let encoded = try? json(reply) {
         FileHandle.standardOutput.write(Data((encoded + "\n").utf8))
       }
@@ -419,11 +449,47 @@ enum LocalControl {
       var reply: Object = ["jsonrpc": "2.0", "id": id]
       switch method {
       case "initialize":
+        var capabilities: Object = ["tools": Object()]
+        if !readOnly { capabilities["resources"] = ["subscribe": true] }
         reply["result"] = [
-          "protocolVersion": "2025-03-26", "capabilities": ["tools": [:]],
+          "protocolVersion": "2025-03-26", "capabilities": capabilities,
           "serverInfo": ["name": "Open Surge", "version": (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.4")],
         ]
       case "ping": reply["result"] = Object()
+      case "resources/list" where !readOnly:
+        reply["result"] = ["resources": [["uri": uri, "name": "Engine events", "mimeType": "application/json"]]]
+      case "resources/read", "resources/subscribe", "resources/unsubscribe":
+        guard !readOnly, (req["params"] as? Object)?["uri"] as? String == uri else {
+          reply["error"] = ["code": -32002, "message": "Unknown resource"]
+          break
+        }
+        do {
+          if method == "resources/read" {
+            let events = try call("logs", directory: directory)
+            reply["result"] = ["contents": [["uri": uri, "mimeType": "application/json", "text": try json(events)]]]
+          } else {
+            if method == "resources/subscribe", subscription == nil {
+              let first = try call("logs", arguments: ["limit": 1], directory: directory)
+              let timer = DispatchSource.makeTimerSource(queue: DispatchQueue(label: "OpenSurge.logUpdates"))
+              var cursor = first["cursor"] as? String
+              timer.schedule(deadline: .now() + 1, repeating: 1)
+              timer.setEventHandler {
+                guard let page = try? call("logs", arguments: ["limit": 1], directory: directory),
+                  let next = page["cursor"] as? String, next != cursor else { return }
+                cursor = next
+                send(["jsonrpc": "2.0", "method": "notifications/resources/updated", "params": ["uri": uri]])
+              }
+              subscription = timer
+              timer.resume()
+            } else if method == "resources/unsubscribe" {
+              subscription?.cancel()
+              subscription = nil
+            }
+            reply["result"] = Object()
+          }
+        } catch {
+          reply["error"] = ["code": -32603, "message": error.localizedDescription]
+        }
       case "tools/list":
         reply["result"] = ["tools": available]
       case "tools/call":
@@ -522,5 +588,23 @@ enum LocalControl {
       return
     }
     OpenSurgeApp.main()
+  }
+}
+
+extension LocalControl {
+  static func routeSummary(_ result: Object) -> String {
+    func string(_ key: String) -> String { result[key] as? String ?? "" }
+    let first = "\(string("host")) · \(string("source")) · \(string("mode"))"
+    var observed = ""
+    if let row = result["observed"] as? Object {
+      let chain = (row["chain"] as? [String] ?? []).joined(separator: " → ")
+      let reason = ["status", "source", "rule", "payload"].compactMap { row[$0] as? String }
+        .filter { !$0.isEmpty }.joined(separator: " · ")
+      observed = "\n\nLast observed · " + reason + "\n" + chain
+    }
+    if let incomplete = result["incomplete"] as? String { return first + "\n" + incomplete + observed }
+    let rule = [string("rule"), string("payload")].filter { !$0.isEmpty }.joined(separator: " ")
+    let chain = (result["chain"] as? [String] ?? []).joined(separator: " → ")
+    return [first, rule, chain].joined(separator: "\n") + observed
   }
 }

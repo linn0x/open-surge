@@ -73,6 +73,57 @@ def compare_script_results(original_cli, root, api):
         print(f"PASS original Surge script result {name} ({', '.join(engines)})")
 
 
+def check_log_subscription(cli):
+    class Feed(Origin):
+        cursor = "initial"
+
+        def do_POST(self):
+            assert self.path == "/v1/events"
+            assert self.headers["Authorization"] == "Bearer fixture"
+            self.rfile.read(int(self.headers["Content-Length"]))
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(json.dumps({"cursor": self.cursor, "events": []}).encode())
+
+    with TemporaryDirectory() as home, ThreadingHTTPServer(("127.0.0.1", 0), Feed) as server:
+        directory = Path(home) / "Library/Application Support/Open Surge"
+        directory.mkdir(parents=True)
+        (directory / "engine.json").write_text(json.dumps({
+            "external-controller": f"127.0.0.1:{server.server_port}", "secret": "fixture"
+        }))
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        params = {"uri": "opensurge://logs"}
+        env = dict(os.environ, CFFIXED_USER_HOME=home)
+        with subprocess.Popen([cli, "mcp"], env=env, stdin=subprocess.PIPE,
+                              stdout=subprocess.PIPE, text=True) as proc:
+            def receive():
+                assert select.select([proc.stdout], [], [], 5)[0], "Missing MCP event"
+                return json.loads(proc.stdout.readline())
+
+            def call(method):
+                req = {"jsonrpc": "2.0", "method": "resources/" + method, "id": 1, "params": params}
+                print(json.dumps(req), file=proc.stdin, flush=True)
+                return receive()["result"]
+
+            try:
+                assert call("subscribe") == {}
+                Feed.cursor = "next"
+                message = receive()
+                assert message["method"] == "notifications/resources/updated" and message["params"] == params
+                assert json.loads(call("read")["contents"][0]["text"])["cursor"] == "next"
+                assert call("unsubscribe") == {}
+                Feed.cursor = "ignored"
+                assert not select.select([proc.stdout], [], [], 1.2)[0]
+            finally:
+                proc.stdin.close()
+                server.shutdown()
+        result = subprocess.run([cli, "mcp", "--read-only"], env=env, input=json.dumps({
+            "jsonrpc": "2.0", "id": 1, "method": "resources/read", "params": params
+        }) + "\n", text=True, capture_output=True, check=True, timeout=5)
+        assert "error" in json.loads(result.stdout)
+        print("PASS log subscription, notification, unsubscribe and read-only isolation")
+
+
 def main():
     with TemporaryDirectory() as temp, ExitStack() as clean:
         root = Path(temp)
@@ -252,14 +303,15 @@ def main():
         result = subprocess.run([APP/"OpenSurge","--mcp"],input=json.dumps(payload)+"\n",
                                 text=True,capture_output=True,check=True,timeout=5)
         tools = json.loads(result.stdout)["result"]["tools"]
-        read_only = {"status", "connections", "recent_connections", "policies", "rules", "dns", "traffic"}
-        operations = {"set_mode", "select_policy", "test_policy", "dns_flush", "kill_connection"}
+        read_only = {"profiles", "explain_route", "status", "connections", "recent_connections", "policies", "rules", "dns", "traffic"}
+        operations = {"manage_profile", "logs", "set_mode", "select_policy", "test_policy", "dns_flush", "kill_connection"}
         assert {tool["name"] for tool in tools} == read_only | operations
         assert len(tools) == len(read_only | operations)
         print("PASS packaged MCP tool discovery")
 
         # Invalid commands must never open a window or silently start an unrestricted server.
         cli = APP / "OpenSurge"
+        check_log_subscription(cli)
         result = subprocess.run([cli, "mcp", "tools", "--read-only", "--json"],
                                 text=True, capture_output=True, check=True, timeout=5)
         offline = json.loads(result.stdout)["tools"]

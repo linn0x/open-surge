@@ -77,7 +77,7 @@ func (c *CoreConfig) Decide(ctx context.Context, in RouteInput, mode string, sel
 	case "global":
 		d.Policy, d.Rule = "GLOBAL", "Global"
 	case "rule":
-		state := matchState{in: in, host: normalizedHost(in.policyHost()), sni: normalizedHost(in.SNI), snapshot: c.published.Load(), databases: c.geo.Load()}
+		state := matchState{preview: ctx.Value(previewKey{}) != nil, in: in, host: normalizedHost(in.policyHost()), sni: normalizedHost(in.SNI), snapshot: c.published.Load(), databases: c.geo.Load()}
 		state.in.Host = in.policyHost()
 		if state.in.Protocol == "" {
 			state.in.Protocol = strings.ToUpper(in.Network)
@@ -134,6 +134,9 @@ func (c *CoreConfig) Decide(ctx context.Context, in RouteInput, mode string, sel
 }
 
 func (c *CoreConfig) pick(name, host string, selections map[string]string) string {
+	return c.pickFor(name, host, selections, false)
+}
+func (c *CoreConfig) pickFor(name, host string, selections map[string]string, preview bool) string {
 	if name == "GLOBAL" {
 		if selected := selections[name]; c.knownChoice(selected) {
 			return selected
@@ -149,7 +152,7 @@ func (c *CoreConfig) pick(name, host string, selections map[string]string) strin
 		return member
 	}
 	if sg := c.smartGroups[name]; sg != nil {
-		order, _ := c.smart.planWithAvoidance(sg, g.Proxies, host, choices.avoided)
+		order, _ := c.smart.rank(sg, g.Proxies, host, choices.avoided, preview)
 		return order[0]
 	}
 	if g.Type == "select" {
@@ -248,14 +251,14 @@ func (c *CoreConfig) ResolvePolicy(ctx context.Context, name, host string, selec
 		if _, ok := c.policies[name]; ok {
 			return chain, nil
 		}
-		if sg := c.smartGroups[name]; sg != nil && c.groupByName[name].Evaluate && c.choices().pinned[name] == "" {
+		if sg := c.smartGroups[name]; ctx.Value(previewKey{}) == nil && sg != nil && c.groupByName[name].Evaluate && c.choices().pinned[name] == "" {
 			select {
 			case <-ctx.Done():
 				return nil, ctx.Err()
 			case <-sg.ready:
 			}
 		}
-		name = c.pick(name, host, selections)
+		name = c.pickFor(name, host, selections, ctx.Value(previewKey{}) != nil)
 		if name == "" {
 			return nil, fmt.Errorf("unknown policy %s", chain[len(chain)-1])
 		}
@@ -378,6 +381,7 @@ func (c *CoreConfig) probePolicy(ctx context.Context, policy string, options pro
 }
 
 type matchState struct {
+	preview              bool
 	destinationDNSFailed bool
 	databases            *geoDatabases
 	geo                  geoMatch
@@ -408,6 +412,9 @@ func (c *CoreConfig) match(ctx context.Context, state *matchState, r routeRule) 
 		}
 		matched = value != "" && r.expression.MatchString(value)
 	case "SCRIPT":
+		if state.preview {
+			return false, pin, previewBlocked(r, "script execution")
+		}
 		matched = c.scriptMatches(ctx, state, r)
 	case "MATCH":
 		matched = true
@@ -435,6 +442,9 @@ func (c *CoreConfig) match(ctx context.Context, state *matchState, r routeRule) 
 		}
 		if state.addresses == nil && !state.noResolve && (set.v4 != nil || set.v6 != nil) {
 			var err error
+			if state.preview {
+				return false, pin, previewBlocked(r, "an IP (supply host=IP and hostname=domain)")
+			}
 			state.addresses, err = c.lookup(ctx, in.Host)
 			if err != nil {
 				state.destinationDNSFailed = true
@@ -509,6 +519,9 @@ func (c *CoreConfig) match(ctx context.Context, state *matchState, r routeRule) 
 				return false, netip.Addr{}, nil
 			}
 			var err error
+			if state.preview {
+				return false, pin, previewBlocked(r, "an IP (supply host=IP and hostname=domain)")
+			}
 			state.addresses, err = c.lookup(ctx, in.Host)
 			if err != nil {
 				state.destinationDNSFailed = true

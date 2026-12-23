@@ -5,6 +5,79 @@ import XCTest
 @testable import OpenSurge
 
 @MainActor final class GUIBenchTests: XCTestCase {
+
+  @MainActor private final class ScrollSampler: NSObject {
+    var times = [Double]()
+    var refresh: (() -> Void)?
+    var lastRefresh = 0.0
+    let table: NSTableView
+    init(_ table: NSTableView) { self.table = table }
+    @objc func tick(_ link: CADisplayLink) {
+      let now = CACurrentMediaTime()
+      let elapsed = now - (times.first ?? now)
+      times.append(now)
+      if elapsed - lastRefresh >= 0.75 {
+        refresh?()
+        lastRefresh = elapsed
+      }
+      let height = max(0, table.bounds.height - table.visibleRect.height)
+      table.scroll(NSPoint(x: 0, y: height * (1 - cos(elapsed * 0.8)) / 2))
+    }
+  }
+
+  private func measureScroll(_ window: NSWindow, table: NSTableView, path: String,
+                             refresh: @escaping () -> Void) throws {
+    let policy = NSApp.activationPolicy()
+    NSApp.setActivationPolicy(.accessory)
+    defer { NSApp.setActivationPolicy(policy) }
+    window.level = .floating
+    window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+    window.center()
+    func pump(_ duration: TimeInterval) {
+      let end = Date(timeIntervalSinceNow: duration)
+      while Date() < end {
+        if let event = NSApp.nextEvent(matching: .any, until: end, inMode: .default, dequeue: true) {
+          NSApp.sendEvent(event)
+        }
+        NSApp.updateWindows()
+      }
+    }
+    window.orderFrontRegardless()
+    defer { window.orderOut(nil) }
+    pump(0.5)
+    for _ in 0..<15 where !window.occlusionState.contains(.visible) { pump(0.1) }
+    _ = try XCTUnwrap(window.occlusionState.contains(.visible) ? true : nil, "Dashboard hidden")
+    let sampler = ScrollSampler(table)
+    sampler.refresh = refresh
+    let link = table.displayLink(target: sampler, selector: #selector(ScrollSampler.tick))
+    link.add(to: .main, forMode: .common)
+    let start = CACurrentMediaTime()
+    let cpu = clock()
+    var peakRSS = 0
+    while CACurrentMediaTime() - start < 8 {
+      pump(0.1)
+      var info = proc_taskinfo()
+      let size = Int32(MemoryLayout<proc_taskinfo>.size)
+      if proc_pidinfo(getpid(), PROC_PIDTASKINFO, 0, &info, size) == size {
+        peakRSS = max(peakRSS, Int(info.pti_resident_size))
+      }
+    }
+    link.invalidate()
+    let elapsed = CACurrentMediaTime() - start
+    let gaps = zip(sampler.times.dropFirst(), sampler.times).map { ($0 - $1) * 1000 }.sorted()
+    XCTAssertGreaterThan(peakRSS, 0)
+    guard gaps.count > 20 else { return XCTFail("No sustained display callbacks") }
+    let result: [String: Double] = [
+      "fps": Double(gaps.count) * 1000 / gaps.reduce(0,+),
+      "p95_ms": gaps[gaps.count * 95 / 100], "max_ms": gaps.last!,
+      "over_50ms": Double(gaps.filter { $0 > 50 }.count),
+      "cpu_percent": 100 * Double(clock() - cpu) / Double(CLOCKS_PER_SEC) / elapsed,
+      "peak_sampled_rss_MiB": Double(peakRSS) / 1048576,
+    ]
+    print("VISIBLE", result)
+    try JSONEncoder().encode(result).write(to: URL(fileURLWithPath: path + "/scroll.json"))
+  }
+
   func testMenuBarOnly() throws {
     _ = NSApplication.shared
     let savedPolicy = NSApp.activationPolicy()
@@ -79,6 +152,16 @@ import XCTest
       // must fail this benchmark, including after scrolling beyond the first page.
       if name == "dashboard-active" {
         let table = try XCTUnwrap(host.dashboardConnectionTable)
+        if ProcessInfo.processInfo.environment["GUI_VISIBLE"] == "1",
+          let path = ProcessInfo.processInfo.environment["GUI_OUT"] {
+          var index = 0
+          try measureScroll(window, table: table, path: path) {
+            engine.live.connections = frames[index % frames.count]
+            index += 1
+          }
+          engine.live.connections = frames.last!
+          host.layoutSubtreeIfNeeded()
+        }
         let expected = try XCTUnwrap(frames.last)
         XCTAssertEqual(table.numberOfRows, expected.count)
         let column = table.column(withIdentifier: .init("Destination"))

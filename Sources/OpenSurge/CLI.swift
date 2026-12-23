@@ -66,7 +66,7 @@ enum OpenSurgeCLI {
 
   static let subcommands: Set<String> = [
     "status", "mode", "proxy", "conn", "rule", "dns", "traffic", "profile",
-    "module", "mcp", "help", "version", "-h", "--help", "-v", "--version",
+    "logs", "module", "mcp", "help", "version", "-h", "--help", "-v", "--version",
   ]
 
   static var versionString: String {
@@ -88,6 +88,11 @@ enum OpenSurgeCLI {
       proxy test <name> [--group]    Measure latency for a proxy or policy group
       conn list [--active|--recent]  List connections (--filter <text>, --limit <n>, --offset <n>)
       conn kill <id>                 Close an active connection
+      rule explain <host>            Preview (--port N --network tcp|udp --process path --hostname domain --sni name)
+      logs [--follow]                Read events (--filter text --limit 1..200 --cursor id)
+      profile show|use|refresh|delete <name>
+      profile create|update <name> <file|->   Create and activate, or replace active text
+      profile import <name> <url|->           Import and activate a subscription
       rule list [--filter <text>]    List rules with hit counters
       rule add <line> [--profile p]  Insert a rule before FINAL and reload if core is running
       rule reset                     Reset rule hit counters
@@ -149,6 +154,22 @@ enum OpenSurgeCLI {
       return try handleDNS(rest, directory: directory, jsonOutput: jsonOutput)
     case "traffic":
       return try handleTraffic(rest, directory: directory, jsonOutput: jsonOutput)
+    case "logs":
+      let follow = rest.contains("--follow")
+      var query = try options(rest.filter { $0 != "--follow" }, allowed: ["limit","filter","cursor"])
+      while true {
+        let result = try LocalControl.call("logs", arguments: query, directory: directory)
+        let events = result["events"] as? [Object] ?? []
+        let lines = events.compactMap { $0["text"] as? String }.joined(separator: "\n")
+        if !follow { return try jsonOutput ? LocalControl.prettyJSON(result) : lines }
+        if result["gap"] as? Bool == true { FileHandle.standardError.write(Data("Log cursor expired.\n".utf8)) }
+        if !events.isEmpty {
+          let output = try jsonOutput ? LocalControl.json(result) : lines
+          try FileHandle.standardOutput.write(contentsOf: Data((output + "\n").utf8))
+        }
+        query["cursor"] = result["cursor"]
+        if result["more"] as? Bool != true { Thread.sleep(forTimeInterval: 1) }
+      }
     case "profile":
       return try handleProfile(rest, directory: directory, helperDirectory: helperDirectory, jsonOutput: jsonOutput)
     case "module":
@@ -171,6 +192,23 @@ enum OpenSurgeCLI {
     default:
       throw AppError("Unknown command '\(command)'. Run 'surge-cli --help' for usage.")
     }
+  }
+
+  private static func options(_ args: [String], allowed: Set<String>) throws -> Object {
+    var result: Object = [:]
+    for i in stride(from: 0, to: args.count, by: 2) {
+      let key = String(args[i].dropFirst(2))
+      guard args[i].hasPrefix("--"), allowed.contains(key), result[key] == nil, i+1 < args.count else {
+        throw AppError("Invalid option " + args[i])
+      }
+      if key == "port" || key == "limit" {
+        guard let number = Int(args[i+1]), (1...(key == "port" ? 65535 : 200)).contains(number) else {
+          throw AppError("Invalid " + key)
+        }
+        result[key] = number
+      } else { result[key] = args[i+1] }
+    }
+    return result
   }
 
   // MARK: - Command Handlers
@@ -455,6 +493,12 @@ enum OpenSurgeCLI {
     }
     let rest = Array(args.dropFirst())
     switch sub {
+    case "explain":
+      guard let host = rest.first else { throw AppError("Expected a domain or IP.") }
+      var query = try options(Array(rest.dropFirst()), allowed: ["port","network","process","hostname","sni","signingID"])
+      query["host"] = host
+      let response = try LocalControl.call("explain_route", arguments: query, directory: directory)
+      return try jsonOutput ? LocalControl.prettyJSON(response) : LocalControl.routeSummary(response)
     case "list":
       var filter = ""
       var idx = 0
@@ -654,6 +698,21 @@ enum OpenSurgeCLI {
     let rest = Array(args.dropFirst())
     let store = LocalControl.store(directory: directory)
     switch sub {
+    case "use", "refresh", "delete", "show", "create", "update", "import":
+      let hasInput = ["create","update","import"].contains(sub)
+      guard rest.count == (hasInput ? 2 : 1) else { throw AppError("Expected profile name and any required input.") }
+      var query: Object = ["action": sub, "name": rest[0]]
+      if hasInput {
+        if rest[1] == "-" {
+          let text = String(decoding: FileHandle.standardInput.readDataToEndOfFile(), as: UTF8.self)
+          if sub == "import" { query["url"] = text.trimmingCharacters(in: .whitespacesAndNewlines) }
+          else { query["text"] = text }
+        } else if sub == "import" { query["url"] = rest[1] }
+        else { query["text"] = try String(contentsOfFile: rest[1], encoding: .utf8) }
+      }
+      let response = try LocalControl.call("manage_profile", arguments: query, directory: directory)
+      if !jsonOutput, let text = response["text"] as? String { return text }
+      return try LocalControl.prettyJSON(response)
     case "list":
       guard rest.isEmpty else { throw AppError("Usage: surge-cli profile list [--json]") }
       let active = store.selected()

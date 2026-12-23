@@ -592,6 +592,8 @@ struct GlassSearchField: View {
 
       TextField(placeholder, text: $text)
         .textFieldStyle(.plain)
+        .accessibilityLabel(placeholder)
+        .onExitCommand { text = "" }
         .font(.system(size: 12))
 
       if !text.isEmpty {
@@ -603,7 +605,7 @@ struct GlassSearchField: View {
             .foregroundStyle(.secondary)
         }
         .buttonStyle(.plain)
-        .help("Clear search")
+        .accessibilityLabel("Clear search").help("Clear search")
       }
     }
     .padding(.horizontal, 9)
@@ -782,6 +784,8 @@ struct GlassFilterMenuSearchField<FilterMenu: View>: View {
 
       TextField(placeholder, text: $text)
         .textFieldStyle(.plain)
+        .accessibilityLabel(placeholder)
+        .onExitCommand { text = "" }
         .font(.system(size: 12))
 
       if !text.isEmpty {
@@ -793,7 +797,7 @@ struct GlassFilterMenuSearchField<FilterMenu: View>: View {
             .foregroundStyle(.secondary)
         }
         .buttonStyle(.plain)
-        .help("Clear search")
+        .accessibilityLabel("Clear search").help("Clear search")
       }
     }
     .padding(.horizontal, 9)

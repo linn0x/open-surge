@@ -38,6 +38,7 @@ func (r *Runtime) ControllerHandler() http.Handler {
 	r.scriptEndpoints(mux)
 	r.automaticEndpoints(mux)
 	r.moduleEndpoints(mux)
+	mux.HandleFunc("POST /v1/rules/explain", r.explainHandler)
 	r.previewEndpoints(mux)
 	mux.HandleFunc("GET /version", func(w http.ResponseWriter, req *http.Request) {
 		reply(w, 200, object{"version": "open-surge-core/0.4", "engine": "Open Surge"})

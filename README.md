@@ -105,7 +105,7 @@ surge-cli mcp config --read-only
 surge-cli mcp tools --read-only --json
 ```
 
-- 只读会话提供 `status`、`traffic`、`connections`、`recent_connections`、`policies`、`rules`、`dns`。这些工具能读取域名、进程和路由记录，只向可信客户端开放。
+- 只读会话提供 `status`、`traffic`、`connections`、`recent_connections`、`policies`、`rules`、`dns`、`profiles`、`explain_route`。这些工具能读取域名、进程和路由记录，只向可信客户端开放。
 - 不带 `--read-only` 的 `surge-cli mcp` 或 `OpenSurge --mcp` 保持完整权限，还允许切换模式、选择策略、测速、清理 DNS 和关闭连接。
 - 启动本地代理后可查询实时状态。CLI 的 `--json` 模式将正常结果写到 stdout，错误写到 stderr 并返回非零退出码。MCP 服务通过 stdio 收发 JSON-RPC，每行一条消息。
 
@@ -121,6 +121,35 @@ MCP 的两个连接工具接受 `filter`、`limit` 和 `offset`。例如查询�
 ```
 
 筛选匹配域名、IP、进程、连接 ID、规则、策略和状态。带参数时 MCP 默认每页 50 条，`limit` 范围为 1 到 500。结果中的 `total` 为匹配总数，`nextOffset` 存在时可用于下一次请求。实时连接随时会增减，连续翻页可能出现重复或遗漏。为了兼容旧客户端，无参数 MCP 调用仍返回完整快照。筛选和分页在本机 CLI/MCP 进程内完成。
+
+### 路由、配置与日志
+
+Dashboard 的下载和上传图显示最近 60 个速率样本。点速率进入统计，点活动连接数会恢复实时更新并清除筛选。选中连接后点 **Check Route** 可带入目标主机。也可以从 Policy 页面打开。界面预览按 TCP 或 UDP 的 443 端口计算，其他端口及进程条件用 CLI 指定。
+
+```sh
+surge-cli rule explain chatgpt.com --json
+surge-cli rule explain 192.0.2.8 --hostname example.com --network tcp --port 443 --process Safari
+surge-cli proxy test "Proxy" --group --timeout 3000 --json
+surge-cli logs --follow --filter example.com --limit 20 --json
+```
+
+`explain_route` 使用当前模式、规则和策略选择。预览不拨号、不执行脚本、不主动查 DNS，也不更新命中计数或 Smart 站点偏好。遇到必须解析 IP 或执行脚本的规则时返回 `incomplete`。未提供的进程、HTTP 请求、源地址等条件按空值处理。预览使用零起始规则索引。若能找到同主机或 SNI、同端口、同传输协议的实际连接，`observed` 会单独列出最近一条记录，可能对应旧配置、不同进程或故障切换后的出口。探测结果为毫秒延迟，失败为 -1。Smart 连续失败时对新站点降权 30、60、120、240、300 秒，成功探测会清除全局冷却，站点失败记录独立保留。
+
+完整控制允许访问原始配置和日志，其中可能含订阅密钥。仅连接可信客户端。通过应用中运行的本地引擎执行以下命令，配置文件和订阅 URL 可以用 `-` 从标准输入读取。
+
+```sh
+surge-cli profile create Lab ./lab.conf
+surge-cli profile update Lab ./edited.conf
+surge-cli profile show Lab
+surge-cli profile import Remote - < subscription-url.txt
+surge-cli profile refresh Remote
+surge-cli profile use Default
+surge-cli profile delete Lab
+```
+
+MCP 的 `manage_profile` 接收 `action` 和 `name`，创建和更新传入 `text`，订阅导入传入 `url`。创建和导入会切换当前配置。更新限当前独立本地配置，删除会将非活动、非默认配置移到废纸篓。`check` 只检查文本语法，完整校验可执行 `surge-cli profile check <path>`。
+
+`logs` 按时间从早到晚返回最近的引擎事件。首次默认 50 条，每次最多 200 条，单条最多 4096 个字符。后续传入上次的 `cursor`，`more` 为真时继续取下一页。应用保留 600 条，过期或清空后 `gap` 为真。CLI 跟随模式每秒检查一次，JSON 模式每个非空批次输出一行。MCP 可通过 `resources/subscribe` 订阅 `opensurge://logs`，收到 `notifications/resources/updated` 时用 `resources/read` 取最新快照，或用 `logs` 游标增量拉取，最后调用 `resources/unsubscribe`。
 
 ## 构建与验证
 
@@ -144,3 +173,11 @@ python3 verification/check.py
 后续审计复核了订阅刷新、UDP 顺序、共享代理会话与系统扩展，并对比了两个成品在 4,096 节点订阅和仪表盘轮询下的开销。[代码审计与优化实测](audit/code-audit-2026-12-07.md)
 
 形式化验证包含 22 个有限状态模型。近期新增了订阅批量发布、HTTP/1 上游复用、SOCKS5 UDP 顺序与取消、共享代理会话退役四项。其他模型覆盖内核生命周期、HTTP/2 连接池、规则、脚本、设备认证和网关等。运行需要 Java 和 TLC，可指定 `TLA2TOOLS_JAR`。状态边界、反例和实现回归见[验证报告](verification/README.md)。协议依赖及版本见[内核模块清单](NativeCore/go.mod)和[调试代理模块清单](DebugProxy/go.mod)。
+
+
+### 可见窗口滚动测试
+
+在已解锁的 Mac 桌面运行以下命令。测试会短暂显示置顶的模拟 Dashboard，使用 1,500 条连接滚动 8 秒，每 0.75 秒换一批数据。输出目录中的 scroll.json 包含主线程显示回调速率、回调间隔、测试进程 CPU 和采样驻留内存峰值。该数据不能直接代表 GPU 呈现帧率、独立应用占用或与其他产品的性能差距。
+
+    mkdir -p .build/scroll
+    GUI_VISIBLE=1 GUI_CHURN=1 GUI_OUT="$PWD/.build/scroll" swift test -c release --filter GUIBenchTests.testLayoutUnderLoad

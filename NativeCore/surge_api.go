@@ -152,8 +152,8 @@ func (r *Runtime) handlePolicyGroupTest(w http.ResponseWriter, req *http.Request
 	}
 	c, _, selected := r.snapshot()
 	g, ok := c.groupByName[b.Name]
-	if !ok || g.Type == "select" {
-		bad(w, errors.New("unknown automatic group"))
+	if !ok {
+		bad(w, errors.New("unknown group"))
 		return
 	}
 	options, err := requestedProbeOptions(b.URL, b.Timeout)

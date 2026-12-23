@@ -48,7 +48,7 @@ func TestPerPolicyProbeThroughController(t *testing.T) {
 			{Name: "node", Type: "http", Server: addr.IP.String(), Port: addr.Port, TestURL: "http://node.test/slow-node", TestTimeout: 0.05},
 			{Name: "other", Type: "http", Server: addr.IP.String(), Port: addr.Port},
 		},
-		"proxy-groups": []GroupConfig{{Name: "group", Type: "url-test", URL: "http://group.test/default", Proxies: []string{"node"}}},
+		"proxy-groups": []GroupConfig{{Name: "manual", Type: "select", Proxies: []string{"node"}}, {Name: "group", Type: "url-test", URL: "http://group.test/default", Proxies: []string{"node"}}},
 	})
 	handler := (&Runtime{config: c}).ControllerHandler()
 	for _, tc := range []struct {
@@ -62,6 +62,7 @@ func TestPerPolicyProbeThroughController(t *testing.T) {
 		{"/proxies/other/delay", "", "HEAD global.test:80/default", 200},
 		{"/v1/policy_groups/test", `{"group_name":"group","timeout":2000}`, "HEAD node.test:80/slow-node", 200},
 		{"/v1/policy_groups/test", `{"group_name":"group","url":"http://explicit.test/group","timeout":2000}`, "HEAD explicit.test:80/group", 200},
+		{"/v1/policy_groups/test", `{"group_name":"manual","url":"http://explicit.test/group","timeout":2000}`, "HEAD explicit.test:80/group", 200},
 	} {
 		method := http.MethodGet
 		if tc.body != "" {

@@ -49,6 +49,7 @@ struct Dashboard: View {
   @State private var grouping: SidebarGrouping = .byHost
   @State private var sidebarSort: SidebarSortOrder = .activity
   @State private var showFullPath = false
+  @State private var sidebarLimit = 100
   @State private var sidebarFilter: String?
   @State private var search = ""
 
@@ -122,7 +123,11 @@ struct Dashboard: View {
     let search = self.search
     let sidebarFilter = self.sidebarFilter
     let grouping = self.grouping
-    if sidebarFilter == nil && search.isEmpty { return base.sorted(using: order) }
+    if sidebarFilter == nil && search.isEmpty {
+      if order.count == 1, order.first?.keyPath == \Connection.start, order.first?.order == .reverse,
+        zip(base, base.dropFirst()).allSatisfy({ $0.start >= $1.start }) { return base }
+      return base.sorted(using: order)
+    }
     return base.filter { c in
       let matchesSidebar: Bool
       if let sidebarFilter {
@@ -306,7 +311,7 @@ struct Dashboard: View {
               .padding(.horizontal, 10)
               .padding(.vertical, 8)
           } else {
-            ForEach(items) { item in
+            ForEach(items.prefix(sidebarLimit)) { item in
               sidebarRow(
                 title: item.title,
                 count: item.count,
@@ -319,6 +324,10 @@ struct Dashboard: View {
                 }
               }
               .help(item.id)
+            }
+            if items.count > sidebarLimit {
+              ProgressView().controlSize(.small).id(sidebarLimit)
+                .onAppear { sidebarLimit += 100 }
             }
           }
         }
@@ -386,6 +395,19 @@ struct Dashboard: View {
     return VStack(spacing: 0) {
       topBar
       hairlineHorizontal
+      if !showingRemote && (tab == .recent || tab == .active) {
+        DashboardOverview(engine: engine, enhanced: engine.enhanced,
+          selectedHost: rows.first(where: { $0.id == (tab == .active ? activeSelection : recentSelection) })?.endpointHost
+            ?? (grouping == .byHost ? sidebarFilter : nil) ?? "",
+          showActive: {
+            updatesPaused = false
+            pausedRecent = nil
+            pausedActive = nil
+            search = ""
+            sidebarFilter = nil
+            tab = .active
+          }, showTraffic: { tab = .traffic })
+      }
 
       Group {
         if showingRemote {
@@ -1113,14 +1135,17 @@ private struct ConnectionGrid: NSViewRepresentable {
       guard let column, let field = Field(rawValue: column.identifier.rawValue),
         grid.model.rows.indices.contains(row)
       else { return nil }
-      let cell =
-        tableView.makeView(withIdentifier: column.identifier, owner: self) as? NSTextField
-        ?? NSTextField(labelWithString: "")
-      cell.identifier = column.identifier
-      cell.lineBreakMode =
-        field == .host || field == .client ? .byTruncatingMiddle : .byTruncatingTail
-      cell.maximumNumberOfLines = 1
-      cell.font = .monospacedDigitSystemFont(ofSize: 12, weight: .regular)
+      let cell: NSTextField
+      if let reused = tableView.makeView(withIdentifier: column.identifier, owner: self) as? NSTextField {
+        cell = reused
+      } else {
+        cell = NSTextField(labelWithString: "")
+        cell.identifier = column.identifier
+        cell.lineBreakMode =
+          field == .host || field == .client ? .byTruncatingMiddle : .byTruncatingTail
+        cell.maximumNumberOfLines = 1
+        cell.font = .monospacedDigitSystemFont(ofSize: 12, weight: .regular)
+      }
       configure(cell, field, grid.model.rows[row])
       return cell
     }
@@ -1796,8 +1821,10 @@ struct RecentConnections: View {
 
 private func displayProcessName(_ path: String) -> String {
   guard !path.isEmpty else { return "Unknown process" }
-  let name = URL(fileURLWithPath: path).lastPathComponent
-  return name.isEmpty ? path : name
+  // A signing identifier or process name is often not a file. Never stat it on the UI thread.
+  guard let slash = path.lastIndex(of: "/") else { return path }
+  let name = path[path.index(after: slash)...]
+  return name.isEmpty ? path : String(name)
 }
 
 @MainActor
@@ -1820,7 +1847,16 @@ private enum ConnectionDateHelper {
     return f
   }()
 
+  private static var dates = [String: Date]()
   static func parse(_ raw: String) -> Date? {
+    if let date = dates[raw] { return date }
+    guard let date = decode(raw) else { return nil }
+    if dates.count >= 2048 { dates.removeAll(keepingCapacity: true) }
+    dates[raw] = date
+    return date
+  }
+
+  private static func decode(_ raw: String) -> Date? {
     guard !raw.isEmpty else { return nil }
     if let date = isoWithFractional.date(from: raw) { return date }
     if let dot = raw.firstIndex(of: ".") {

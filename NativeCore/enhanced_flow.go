@@ -15,6 +15,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/gofrs/uuid/v5"
+	"golang.org/x/net/idna"
 )
 
 const enhancedSOCKSMethod byte = 0x80
@@ -146,7 +147,7 @@ func authenticateEnhancedFlow(conn net.Conn, key []byte, method byte) (*enhanced
 			return nil, err
 		}
 		body = append(append(body, size[0]), name...)
-		hostname = enhancedDNSName(string(name))
+		hostname = systemDNSName(string(name))
 	}
 	var received [sha256.Size]byte
 	if _, err := io.ReadFull(conn, received[:]); err != nil {
@@ -164,4 +165,23 @@ func authenticateEnhancedFlow(conn net.Conn, key []byte, method byte) (*enhanced
 		path: path, signingID: id, hostname: hostname,
 		udpTag: enhancedMAC(key, "udp", clientNonce[:], serverNonce[:], nil)[:16],
 	}, nil
+}
+
+// Convert Unicode application metadata to the A-label used by DNS rules.
+// Keep the wire DNS and TLS parsers strict.
+func systemDNSName(name string) string {
+	if len(name) > 1024 {
+		return ""
+	}
+	for i := range len(name) {
+		if name[i] >= utf8.RuneSelf {
+			ascii, err := idna.Lookup.ToASCII(name)
+			if err != nil {
+				return ""
+			}
+			name = ascii
+			break
+		}
+	}
+	return enhancedDNSName(name)
 }

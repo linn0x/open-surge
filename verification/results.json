@@ -3,9 +3,9 @@
     "GeoCountrySwitch": {
       "implementation_sha256": {
         "NativeCore/geo.go": "e7bb1ed37a0bcba2cd8b32f284ac8769b49d849e76a9b4150de1f2f380d9a4a5",
-        "NativeCore/routing.go": "3fe2d117dfd4320f7cf01a2f9ab0ff1da67a993c17a1c7d116950eb9310639f6",
-        "NativeCore/runtime.go": "510d06a928014a7c896d5e90143fdf7e621f2fa7d45024e1c4d84223e4f2dd63",
-        "NativeCore/controller.go": "6a2f5166f619b4dd2727a85a7ee5c05959b6abd593a1f3da83ec450d91ccee32",
+        "NativeCore/routing.go": "3abba610961595cd8c5fb52b0c9abec3fc34f6eb78865162b1de5bea048910af",
+        "NativeCore/runtime.go": "f9fbb8715c041affbbb6edea65c6cd5180c296f4b55b229635dcd0e0507a3cd9",
+        "NativeCore/controller.go": "42ee323e1e9ffa63c80a9e831e296132ee1ff70c33b3359ca59773b0edfd944d",
         "Sources/OpenSurge/Engine.swift": "9fbe6cd443a9658ba66e2908efc341f55b3d8fada529dd7f111a918056d5905b"
       },
       "generated": 62441,
@@ -28,7 +28,7 @@
       "implementation_sha256": {
         "NativeCore/http_reuse.go": "ebcc779cef8b797c705ed469dad1959e00ee414e21fb4547208d6926ecc43233",
         "NativeCore/transport.go": "b3ddac55aeb7a2fd9a518fd3d7421500d95c7a6f3538ce5674f7e9bbcedf373e",
-        "NativeCore/runtime.go": "510d06a928014a7c896d5e90143fdf7e621f2fa7d45024e1c4d84223e4f2dd63"
+        "NativeCore/runtime.go": "f9fbb8715c041affbbb6edea65c6cd5180c296f4b55b229635dcd0e0507a3cd9"
       },
       "generated": 662,
       "distinct": 370,
@@ -71,7 +71,7 @@
       "implementation_sha256": {
         "NativeCore/domain_run.go": "cfc5eb807a80f1875b657c946caf39703a7727cfca3982ad860083cf96d29f4b",
         "NativeCore/config.go": "6dd4f92548724e1972ed92be0128c9d9818c05beff81f7be018777edfe6a17df",
-        "NativeCore/routing.go": "3fe2d117dfd4320f7cf01a2f9ab0ff1da67a993c17a1c7d116950eb9310639f6"
+        "NativeCore/routing.go": "3abba610961595cd8c5fb52b0c9abec3fc34f6eb78865162b1de5bea048910af"
       },
       "generated": 256,
       "distinct": 256,
@@ -100,8 +100,8 @@
       "implementation_sha256": {
         "NativeCore/ponte.go": "7f1b03ca9a3c3f544f725afd41298cde837f6a205bb1f32115d706d0eb3359cb",
         "NativeCore/outbound.go": "3572f6a244b9efa160b36b231a1241ce9ff2a0bb58752e1497c794185ba8b904",
-        "NativeCore/runtime.go": "510d06a928014a7c896d5e90143fdf7e621f2fa7d45024e1c4d84223e4f2dd63",
-        "NativeCore/controller.go": "6a2f5166f619b4dd2727a85a7ee5c05959b6abd593a1f3da83ec450d91ccee32",
+        "NativeCore/runtime.go": "f9fbb8715c041affbbb6edea65c6cd5180c296f4b55b229635dcd0e0507a3cd9",
+        "NativeCore/controller.go": "42ee323e1e9ffa63c80a9e831e296132ee1ff70c33b3359ca59773b0edfd944d",
         "Sources/OpenSurge/Engine.swift": "9fbe6cd443a9658ba66e2908efc341f55b3d8fada529dd7f111a918056d5905b",
         "Sources/OpenSurge/Debugger.swift": "c0e41d6eaaad17f857cfba40d298aee9910650b79a98a117339200c279bd6ff7"
       },
@@ -166,7 +166,7 @@
         "NativeCore/snell_reuse.go": "6090a0989bb54ca7067cc5115f04ff4afb625548199032e5f6903bfdc1915006",
         "NativeCore/snell.go": "c68cf5dbd5b4971efe53f2c157f327b12a68cea7cd3a9230509382f98bcc3c34",
         "NativeCore/outbound.go": "3572f6a244b9efa160b36b231a1241ce9ff2a0bb58752e1497c794185ba8b904",
-        "NativeCore/runtime.go": "510d06a928014a7c896d5e90143fdf7e621f2fa7d45024e1c4d84223e4f2dd63",
+        "NativeCore/runtime.go": "f9fbb8715c041affbbb6edea65c6cd5180c296f4b55b229635dcd0e0507a3cd9",
         "SnellAdapter/reusable.go": "21720c6170d2987c1809857e6a93f59bdec4f13ff149dde530885107308203e4"
       },
       "generated": 16960,
@@ -178,7 +178,7 @@
     "DeviceAdmission": {
       "implementation_sha256": {
         "NativeCore/managed_device.go": "d1b7647181214dfadad24dfbc5ba6fe4c2cc6a3f3ab3dda135b99fb037e4df89",
-        "NativeCore/runtime.go": "510d06a928014a7c896d5e90143fdf7e621f2fa7d45024e1c4d84223e4f2dd63"
+        "NativeCore/runtime.go": "f9fbb8715c041affbbb6edea65c6cd5180c296f4b55b229635dcd0e0507a3cd9"
       },
       "generated": 39783,
       "distinct": 11286,
@@ -194,11 +194,11 @@
         "Sources/FlowTransport/EnhancedFlowAuthentication.swift": "e7f2de8a46cced708de8af922b1130191125ba2b444ede42e878118fb0a48d87",
         "Sources/FlowTransport/SOCKSFlow.swift": "4a3fab55266bc7b89164e40d04eab5c01726c82abb225df688710a2100d2e14b",
         "NativeCore/main.go": "ad7b0790dba4254f70d5e554e349b442e4225146c075fbb5031cccf3ca8e891e",
-        "NativeCore/enhanced_flow.go": "e9da1e7a972c952352368b318d81ba247f29ba07caba4eee7d167a653d4fe2d1",
+        "NativeCore/enhanced_flow.go": "ca320eff4f4aaf574eaf960263bf8053bf57cc18265cd7c9cd5cf9642d12f196",
         "NativeCore/transport.go": "b3ddac55aeb7a2fd9a518fd3d7421500d95c7a6f3538ce5674f7e9bbcedf373e",
         "NativeCore/udp.go": "d34fb19413aa8d3aad8e8479d1d3a5184596bc52c989ecbd958ff39ddfa7da15",
-        "NativeCore/runtime.go": "510d06a928014a7c896d5e90143fdf7e621f2fa7d45024e1c4d84223e4f2dd63",
-        "NativeCore/routing.go": "3fe2d117dfd4320f7cf01a2f9ab0ff1da67a993c17a1c7d116950eb9310639f6"
+        "NativeCore/runtime.go": "f9fbb8715c041affbbb6edea65c6cd5180c296f4b55b229635dcd0e0507a3cd9",
+        "NativeCore/routing.go": "3abba610961595cd8c5fb52b0c9abec3fc34f6eb78865162b1de5bea048910af"
       },
       "generated": 1018,
       "distinct": 138,
@@ -221,10 +221,11 @@
     },
     "EnhancedDNS": {
       "implementation_sha256": {
+        "NativeCore/explain.go": "2d3f910f763e79c308d6827a9c8c6aa344a372a2961f36421a215d32316c0d8f",
         "NativeCore/virtual_dns_pool.go": "155d70a2944f81bdfd7d4a0720e32004f8ba0c84343c634af32dc3fb4a6d3927",
         "NativeCore/virtual_dns.go": "d8791ae5d0708d7d4516aa5d4aef5b6554fe039461a574ef8a6e2c2fe37fa58b",
         "NativeCore/virtual_dns_wire.go": "4871dcb6cb4e110a6debc8c0079cbc874c767e8689f22641cfd5448e85147a9e",
-        "NativeCore/runtime.go": "510d06a928014a7c896d5e90143fdf7e621f2fa7d45024e1c4d84223e4f2dd63",
+        "NativeCore/runtime.go": "f9fbb8715c041affbbb6edea65c6cd5180c296f4b55b229635dcd0e0507a3cd9",
         "NativeCore/transport.go": "b3ddac55aeb7a2fd9a518fd3d7421500d95c7a6f3538ce5674f7e9bbcedf373e",
         "Sources/OpenSurge/EnhancedDNS.swift": "fb70d7d581f20b523ed346991fe86c8ba23f2277b590fa91cf680d01c8d4d5ef",
         "Sources/OpenSurgeProxyExtension/main.swift": "183e0f060025fa9e90cb20f670a9b3b551693c6dacc551255c16c492a31933c9",
@@ -237,13 +238,23 @@
       "spec_sha256": "c9cea6d103020817ca4fee3b271d8d56170c1c8922a1047dc77ffb4c87289ca7",
       "config_sha256": "f79f99e882382f9b7fe7141dd00694e1c5446d54bfa27da3531ad870a08caed7"
     },
+    "SmartRecovery": {
+      "implementation_sha256": {
+        "NativeCore/smart.go": "08d5942a069a275ae57832873334406acdd4cdcb741b14c305029d2d3e6d6135"
+      },
+      "generated": 2915,
+      "distinct": 584,
+      "depth": 27,
+      "spec_sha256": "3dfbfa6ab5a39bcc647c13a241361f93ade5acade6089003c852a789a937382d",
+      "config_sha256": "86ac9a1822a3c82c52f8c227f3b9aeb231bd09b1c038f9dc4ee17e67c45b39c0"
+    },
     "SmartAffinity": {
       "implementation_sha256": {
-        "NativeCore/smart.go": "05bbef045cbc664d895c1c92611e8d68b558cece39f24c6872be7ebceac09932",
+        "NativeCore/smart.go": "08d5942a069a275ae57832873334406acdd4cdcb741b14c305029d2d3e6d6135",
         "NativeCore/smart_loss_darwin.go": "262029caf2580df13b80fef692045bb43ea96373fce12e85f5e68827d0ea8219",
         "NativeCore/automatic_choices.go": "2e42e75bb47a235d499dae8580c54bfa588e2bee6e44a583062fa4a4fe75e83a",
-        "NativeCore/routing.go": "3fe2d117dfd4320f7cf01a2f9ab0ff1da67a993c17a1c7d116950eb9310639f6",
-        "NativeCore/runtime.go": "510d06a928014a7c896d5e90143fdf7e621f2fa7d45024e1c4d84223e4f2dd63"
+        "NativeCore/routing.go": "3abba610961595cd8c5fb52b0c9abec3fc34f6eb78865162b1de5bea048910af",
+        "NativeCore/runtime.go": "f9fbb8715c041affbbb6edea65c6cd5180c296f4b55b229635dcd0e0507a3cd9"
       },
       "generated": 7121,
       "distinct": 1499,
@@ -256,8 +267,8 @@
         "Sources/OpenSurge/Modules.swift": "d54fa17af88b53809ddb72320a0d83afd0b4f58577b451102beb265cfe8a952a",
         "Sources/OpenSurge/Engine.swift": "9fbe6cd443a9658ba66e2908efc341f55b3d8fada529dd7f111a918056d5905b",
         "Sources/OpenSurge/ProfileSource.swift": "1644b5dd27f8063a7cab9d3a318fb7fa2706bc640dd305eb4a555f517604f470",
-        "Sources/OpenSurge/ModuleControl.swift": "b55dd06ada0af09690863f9597434298d90071e5db89e20dd4313dc6047e26fa",
-        "NativeCore/module_bridge.go": "77fc0ec8d2cec3eaf83752c5ee9576d9fcfde92d6b1b22c9b927e3acf6ee3da1"
+        "Sources/OpenSurge/ModuleControl.swift": "8f6f460cb28ef5aaee9e674a6bc8b3a10f2a27eed3eed269a2228b6cd15b7d8d",
+        "NativeCore/module_bridge.go": "46c6e405e064ab0760339ad311a8cb0e8cb9222b66572aa3667be43139f3c66e"
       },
       "generated": 2994,
       "distinct": 757,
@@ -271,7 +282,7 @@
         "NativeCore/script_vm.go": "64e23a7d4d4e6cdca91656a227d2f211212f62d22ff39f7cb342e08582ae57d1",
         "NativeCore/script_resources.go": "cfd9246df3067ac112b6939b06783e8dfd34e7b34a768cde92562936a513d89f",
         "NativeCore/script_api.go": "111b37726f872f145c8e3d121d1a4a5a57cebe8c83b15689338c1ea88d823eab",
-        "NativeCore/runtime.go": "510d06a928014a7c896d5e90143fdf7e621f2fa7d45024e1c4d84223e4f2dd63"
+        "NativeCore/runtime.go": "f9fbb8715c041affbbb6edea65c6cd5180c296f4b55b229635dcd0e0507a3cd9"
       },
       "generated": 2981,
       "distinct": 780,
@@ -295,8 +306,8 @@
     "CoreLifecycle": {
       "implementation_sha256": {
         "NativeCore/main.go": "ad7b0790dba4254f70d5e554e349b442e4225146c075fbb5031cccf3ca8e891e",
-        "NativeCore/runtime.go": "510d06a928014a7c896d5e90143fdf7e621f2fa7d45024e1c4d84223e4f2dd63",
-        "NativeCore/controller.go": "6a2f5166f619b4dd2727a85a7ee5c05959b6abd593a1f3da83ec450d91ccee32",
+        "NativeCore/runtime.go": "f9fbb8715c041affbbb6edea65c6cd5180c296f4b55b229635dcd0e0507a3cd9",
+        "NativeCore/controller.go": "42ee323e1e9ffa63c80a9e831e296132ee1ff70c33b3359ca59773b0edfd944d",
         "NativeCore/transport.go": "b3ddac55aeb7a2fd9a518fd3d7421500d95c7a6f3538ce5674f7e9bbcedf373e"
       },
       "generated": 79483,
@@ -309,7 +320,7 @@
       "implementation_sha256": {
         "NativeCore/h2.go": "5cb262527e9a90954b07088f84fc04bb56f6f1dd0edd93c3ca4c84cdbd731ddc",
         "NativeCore/outbound.go": "3572f6a244b9efa160b36b231a1241ce9ff2a0bb58752e1497c794185ba8b904",
-        "NativeCore/runtime.go": "510d06a928014a7c896d5e90143fdf7e621f2fa7d45024e1c4d84223e4f2dd63"
+        "NativeCore/runtime.go": "f9fbb8715c041affbbb6edea65c6cd5180c296f4b55b229635dcd0e0507a3cd9"
       },
       "generated": 14977,
       "distinct": 2096,
@@ -319,9 +330,9 @@
     },
     "RuleSnapshot": {
       "implementation_sha256": {
-        "NativeCore/routing.go": "3fe2d117dfd4320f7cf01a2f9ab0ff1da67a993c17a1c7d116950eb9310639f6",
+        "NativeCore/routing.go": "3abba610961595cd8c5fb52b0c9abec3fc34f6eb78865162b1de5bea048910af",
         "NativeCore/ruleset.go": "c1dd7b7bd818e839643c053dae99029aea3044709ddc6e420f225dacc7fb6dcb",
-        "NativeCore/runtime.go": "510d06a928014a7c896d5e90143fdf7e621f2fa7d45024e1c4d84223e4f2dd63"
+        "NativeCore/runtime.go": "f9fbb8715c041affbbb6edea65c6cd5180c296f4b55b229635dcd0e0507a3cd9"
       },
       "generated": 66001,
       "distinct": 14262,
@@ -334,9 +345,9 @@
         "Sources/OpenSurge/Engine.swift": "9fbe6cd443a9658ba66e2908efc341f55b3d8fada529dd7f111a918056d5905b",
         "Sources/OpenSurge/ProfileStore.swift": "d9f21c2b6b95232c0b2699d8c3048c54f2707a4fa6a0d26e127bfdb740b66901",
         "Sources/OpenSurge/ProfileSource.swift": "1644b5dd27f8063a7cab9d3a318fb7fa2706bc640dd305eb4a555f517604f470",
-        "Sources/OpenSurge/CLI.swift": "4567d6439decb3e2b907b84ce1fa16d96c542e8d700686143e9000d70513d9b1",
-        "Sources/OpenSurge/ModuleControl.swift": "b55dd06ada0af09690863f9597434298d90071e5db89e20dd4313dc6047e26fa",
-        "NativeCore/module_bridge.go": "77fc0ec8d2cec3eaf83752c5ee9576d9fcfde92d6b1b22c9b927e3acf6ee3da1"
+        "Sources/OpenSurge/CLI.swift": "9cf350ddbcfc0002ae4d2ea4232d60a95a7b551224b6a7418943b4f89a904431",
+        "Sources/OpenSurge/ModuleControl.swift": "8f6f460cb28ef5aaee9e674a6bc8b3a10f2a27eed3eed269a2228b6cd15b7d8d",
+        "NativeCore/module_bridge.go": "46c6e405e064ab0760339ad311a8cb0e8cb9222b66572aa3667be43139f3c66e"
       },
       "generated": 19513,
       "distinct": 3904,
@@ -1661,6 +1672,45 @@
         "ToggleSession",
         "Transfer",
         "Finish"
+      ]
+    },
+    {
+      "model": "SmartRecovery",
+      "violated": "Backoff",
+      "trace_states": 6,
+      "before": "THEN 10 ELSE 2^",
+      "after": "THEN 9 ELSE 2^",
+      "trace_actions": [
+        "Initial predicate",
+        "Fail",
+        "Fail",
+        "Fail",
+        "Fail",
+        "Fail"
+      ]
+    },
+    {
+      "model": "SmartRecovery",
+      "violated": "Recovered",
+      "trace_states": 3,
+      "before": "cooldown' = 0",
+      "after": "cooldown' = cooldown",
+      "trace_actions": [
+        "Initial predicate",
+        "Fail",
+        "Recover"
+      ]
+    },
+    {
+      "model": "SmartRecovery",
+      "violated": "Isolated",
+      "trace_states": 3,
+      "before": "IF local THEN 0 ELSE site",
+      "after": "0",
+      "trace_actions": [
+        "Initial predicate",
+        "Fail",
+        "Recover"
       ]
     }
   ]

@@ -29,7 +29,7 @@ const smartSiteTTL = time.Hour
 type smartMetric struct {
 	Delay             float64
 	Last, FailedUntil time.Time
-	Samples           int
+	Samples, Failures int
 }
 type smartUsage struct {
 	Count float64
@@ -223,9 +223,19 @@ func (s *smartStore) plan(g *smartGroup, members []string, host string) ([]strin
 	return s.planWithAvoidance(g, members, host, nil)
 }
 func (s *smartStore) planWithAvoidance(g *smartGroup, members []string, host string, avoided map[string]bool) ([]string, uint64) {
+	return s.rank(g, members, host, avoided, false)
+}
+func (s *smartStore) rank(g *smartGroup, members []string, host string, avoided map[string]bool, preview bool) ([]string, uint64) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	d := s.group(g.key)
+	d := s.data[g.key]
+	if d == nil {
+		if preview {
+			d = &smartData{}
+		} else {
+			d = s.group(g.key)
+		}
+	}
 	if host == "" {
 		order := append([]string(nil), members...)
 		usage := func(member string) float64 {
@@ -238,7 +248,9 @@ func (s *smartStore) planWithAvoidance(g *smartGroup, members []string, host str
 	name := smartSiteName(host)
 	now := time.Now()
 	site := d.Sites[name]
-	if site == nil || now.Sub(site.Updated) >= smartSiteTTL {
+	if preview && (site == nil || now.Sub(site.Updated) >= smartSiteTTL) {
+		site = &smartSite{}
+	} else if site == nil || now.Sub(site.Updated) >= smartSiteTTL {
 		if len(d.Sites) >= 4096 {
 			var oldest string
 			var first time.Time
@@ -299,6 +311,9 @@ func (s *smartStore) planWithAvoidance(g *smartGroup, members []string, host str
 	for _, c := range list {
 		order = append(order, c.name)
 	}
+	if preview {
+		return order, site.Revision
+	}
 	if site.Member != order[0] {
 		site.Member = order[0]
 		s.next++
@@ -325,7 +340,12 @@ func (s *smartStore) sample(g *smartGroup, host, member string, rev uint64, dela
 		d.Tested[member] = now
 	}
 	if failed {
-		m.FailedUntil = now.Add(30 * time.Second)
+		// Repeated outages should not attract fresh sites every 30 seconds.
+		if now.Sub(m.Last) > 10*time.Minute {
+			m.Failures = 0
+		}
+		m.Failures = min(5, max(0, m.Failures)+1)
+		m.FailedUntil = now.Add(min(5*time.Minute, 30*time.Second<<(m.Failures-1)))
 		if site != nil {
 			site.Bad[member] = now.Add(5 * time.Minute)
 		}
@@ -337,6 +357,7 @@ func (s *smartStore) sample(g *smartGroup, host, member string, rev uint64, dela
 		} else {
 			m.Delay = (1-weight)*m.Delay + weight*ms
 		}
+		m.Failures = 0
 		m.FailedUntil = time.Time{}
 		m.Samples++
 		if site != nil {

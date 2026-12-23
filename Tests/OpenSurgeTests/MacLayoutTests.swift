@@ -104,6 +104,12 @@ import XCTest
     try render(
       Overview(engine: engine, system: SystemProxy(), manageDevices: {}).padding(20).background(GlassWindowBackdrop(style: .main)),
       name: "overview-dark", size: NSSize(width: 760, height: 565), appearance: .darkAqua)
+    for (name, appearance) in [("active-light", NSAppearance.Name.aqua), ("active-dark", .darkAqua)] {
+      try render(Dashboard(engine: engine, initialTab: .active),
+        name: name, size: NSSize(width: 1180, height: 680), appearance: appearance)
+    }
+    try render(Dashboard(engine: engine, initialTab: .active),
+      name: "active-compact", size: NSSize(width: 860, height: 540), appearance: .aqua)
     try render(
       Dashboard(engine: engine),
       name: "dashboard-dark", size: NSSize(width: 1180, height: 680), appearance: .darkAqua)

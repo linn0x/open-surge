@@ -752,6 +752,8 @@ struct AIIntegration: View {
   private let quickCommands: [(title: String, command: String)] = [
     ("Live status & traffic (JSON)", "surge-cli status --json"),
     ("Switch outbound mode", "surge-cli mode rule"),
+    ("Explain a route", "surge-cli rule explain chatgpt.com --json"),
+    ("Follow engine events", "surge-cli logs --follow --json"),
     ("List policy groups & proxies", "surge-cli proxy list"),
     ("Select policy in group", "surge-cli proxy select Proxy HK-01"),
     ("Benchmark policy group", "surge-cli proxy test Proxy --group"),
@@ -917,7 +919,7 @@ struct AIIntegration: View {
         Text("\(tools.count) tools").font(.caption).foregroundStyle(.secondary)
       }
       Label(readOnly ? "Inspect traffic, DNS and routing without changing settings."
-                     : "Agents can switch policies, run probes, flush DNS and close connections.",
+                     : "Agents can read logs and secrets, edit or delete profiles, run probes and change routing.",
             systemImage: readOnly ? "lock" : "exclamationmark.triangle.fill")
         .font(.callout).foregroundStyle(readOnly ? Color.secondary : Color.orange)
         .fixedSize(horizontal: false, vertical: true)

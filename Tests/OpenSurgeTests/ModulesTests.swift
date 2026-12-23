@@ -219,11 +219,11 @@ final class ModulesTests: XCTestCase {
     }
     await engine.start()
     _ = try XCTUnwrap(engine.running ? true : nil, engine.error ?? "Engine failed")
-    func run(_ arguments: [String]) async throws -> [String: Any] {
+    func run(_ arguments: [String], command: String = "module") async throws -> [String: Any] {
       let data = try await Task.detached {
         let process = Process(), output = Pipe()
         process.executableURL = cli
-        process.arguments = ["--raw", "module"] + arguments
+        process.arguments = ["--raw", command] + arguments
         process.environment = ProcessInfo.processInfo.environment.merging(["CFFIXED_USER_HOME": root.path]) { _, new in new }
         process.standardOutput = output
         process.standardError = output
@@ -235,6 +235,33 @@ final class ModulesTests: XCTestCase {
       }.value
       return try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
     }
+    let copy = root.appendingPathComponent("sample.conf")
+    try baseText.write(to: copy, atomically: true, encoding: .utf8)
+    _ = try await run(["create","Lab",copy.path], command: "profile")
+    XCTAssertEqual(engine.profileName, "Lab")
+    let preview = try await run(["explain","base.test"], command: "rule")
+    XCTAssertEqual(preview["leaf"] as? String, "DIRECT")
+    XCTAssertEqual(preview["index"] as? Int, 0)
+    try baseText.replacingOccurrences(of: "base.test", with: "changed.test")
+      .write(to: copy, atomically: true, encoding: .utf8)
+    _ = try await run(["update","Lab",copy.path], command: "profile")
+    XCTAssertEqual(engine.profile.rules.first?.value, "changed.test")
+    do {
+      _ = try await run(["delete","lab"], command: "profile")
+      XCTFail("Deleted a case variant of the active profile")
+    } catch {}
+    _ = try await run(["use",ProfileStore.defaultName], command: "profile")
+    let raw = try await run(["show","Lab"], command: "profile")
+    XCTAssertTrue((raw["text"] as? String)?.contains("changed.test") == true)
+    _ = try await run(["delete","Lab"], command: "profile")
+    XCTAssertFalse(store.names().contains("Lab"))
+    engine.live.entries = [Entry(text: "fixture one")]
+    let events = try await run(["--limit","1","--filter","fixture"], command: "logs")
+    let cursor = try XCTUnwrap(events["cursor"] as? String)
+    engine.live.entries.insert(contentsOf: [Entry(text: "fixture three"), Entry(text: "fixture two")], at: 0)
+    let page = try await run(["--limit","1","--cursor",cursor,"--filter","fixture"], command: "logs")
+    XCTAssertEqual(page["more"] as? Bool, true)
+    XCTAssertEqual((page["events"] as? [[String: Any]])?.first?["text"] as? String, "fixture two")
     let listing = try await run(["list"])
     XCTAssertEqual(listing["enabled"] as? [String], [])
     let detail = try await run(["show", "Office"])

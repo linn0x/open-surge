@@ -33,10 +33,11 @@ IMPLEMENTATION = {
                             "Sources/FlowTransport/SOCKSFlow.swift", "NativeCore/main.go", "NativeCore/enhanced_flow.go",
                             "NativeCore/transport.go", "NativeCore/udp.go", "NativeCore/runtime.go", "NativeCore/routing.go"),
     "EnhancedFlow": ("Sources/OpenSurge/EnhancedMode.swift", "Sources/OpenSurgeProxyExtension/main.swift", "Sources/FlowTransport/FlowCloseState.swift", "Sources/FlowTransport/SOCKSFlow.swift"),
-    "EnhancedDNS": ("NativeCore/virtual_dns_pool.go", "NativeCore/virtual_dns.go", "NativeCore/virtual_dns_wire.go",
+    "EnhancedDNS": ("NativeCore/explain.go", "NativeCore/virtual_dns_pool.go", "NativeCore/virtual_dns.go", "NativeCore/virtual_dns_wire.go",
                     "NativeCore/runtime.go", "NativeCore/transport.go", "Sources/OpenSurge/EnhancedDNS.swift",
                     "Sources/OpenSurgeProxyExtension/main.swift", "Sources/OpenSurgeProxyExtension/DNSProxyProvider.swift",
                     "Sources/FlowTransport/SOCKSFlow.swift"),
+    "SmartRecovery": ("NativeCore/smart.go",),
     "SmartAffinity": ("NativeCore/smart.go","NativeCore/smart_loss_darwin.go","NativeCore/automatic_choices.go","NativeCore/routing.go","NativeCore/runtime.go"),
     "ModuleOverlay": ("Sources/OpenSurge/Modules.swift","Sources/OpenSurge/Engine.swift","Sources/OpenSurge/ProfileSource.swift","Sources/OpenSurge/ModuleControl.swift","NativeCore/module_bridge.go"),
     "ScriptJobs": ("NativeCore/script_jobs.go", "NativeCore/script_vm.go", "NativeCore/script_resources.go", "NativeCore/script_api.go", "NativeCore/runtime.go"),
@@ -59,6 +60,13 @@ GEO_COUNTRY_CONTROLS = [
     ("ELSE /\\ country' = country", "ELSE /\\ country' = j", "RejectedPreservesView"),
     ("session' = session /\\ bytes' = bytes", "session' = FALSE /\\ bytes' = bytes", "SessionPreserved"),
     ("session' = session /\\ bytes' = bytes", "session' = session /\\ bytes' = 0", "CounterPreserved"),
+]
+
+
+RECOVERY_CONTROLS = [
+    ("THEN 10 ELSE 2^", "THEN 9 ELSE 2^", "Backoff"),
+    ("cooldown' = 0", "cooldown' = cooldown", "Recovered"),
+    ("IF local THEN 0 ELSE site", "0", "Isolated"),
 ]
 
 
@@ -218,6 +226,7 @@ def main():
                            r'IF txn.phase = "idle"', "StaleSafe")),
     ]
     controls.extend(("GeoCountrySwitch", mutation) for mutation in GEO_COUNTRY_CONTROLS)
+    controls.extend(("SmartRecovery", m) for m in RECOVERY_CONTROLS)
     report = {"models": results, "negative_controls": [run(name, mutation) for name, mutation in controls]}
     if args.report:
         args.report.write_text(json.dumps(report, indent=2) + "\n")

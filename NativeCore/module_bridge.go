@@ -84,12 +84,18 @@ func (r *Runtime) moduleEndpoints(mux *http.ServeMux) {
 	for pattern, action := range map[string]string{
 		"GET /v1/modules": "list", "GET /v1/modules/detail": "show",
 		"POST /v1/modules": "set", "POST /modules/update": "update",
-		"POST /profile/rules": "add-rule",
+		"POST /profile/rules":     "add-rule",
+		"POST /v1/profile/manage": "manage-profile",
+		"POST /v1/events":         "events",
 	} {
 		mux.HandleFunc(pattern, func(w http.ResponseWriter, req *http.Request) {
 			var body any
 			if req.Method == "POST" {
-				req.Body = http.MaxBytesReader(w, req.Body, 64<<10)
+				limit := int64(64 << 10)
+				if action == "manage-profile" {
+					limit = 4 << 20
+				}
+				req.Body = http.MaxBytesReader(w, req.Body, limit)
 				if err := readBody(w, req, &body); err != nil {
 					bad(w, err)
 					return

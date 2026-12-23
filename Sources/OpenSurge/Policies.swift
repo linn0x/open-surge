@@ -107,6 +107,7 @@ struct Policies: View {
         GlassActionBar {
           GlassSearchField(placeholder: tab == .groups ? "Filter groups" : "Filter policies", text: $search, height: 28)
             .frame(minWidth: 100, maxWidth: 200)
+          RouteCheckButton(engine: engine)
           let addTitle = tab == .groups ? "Add Policy Group" : "Add Proxy Policy"
           Button {
             editing = ProfileEditRequest(tab == .groups ? "Proxy Group" : "Proxy")

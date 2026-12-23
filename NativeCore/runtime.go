@@ -9,7 +9,7 @@ import (
 	"log"
 	"maps"
 	"net"
-	"net/netip"
+
 	"os"
 	"path/filepath"
 	"slices"
@@ -369,16 +369,14 @@ func (r *Runtime) planDial(ctx context.Context, network, address, source string)
 	}
 	input := RouteInput{Host: host, Port: port, Network: network, SourceIP: src, SourcePort: srcPort, Process: proc, SigningID: signingID, Protocol: routeProtocol(ctx), InPort: inPort}
 	input.Hostname, input.SNI = routeHostname(ctx), routeSNI(ctx)
-	if alias, err := netip.ParseAddr(host); err == nil && isVirtualIP(alias) {
-		target, found := r.virtualDNS.restore(alias)
-		_, enhanced := ctx.Value(enhancedFlowKey{}).(*enhancedFlowIdentity)
-		if found && enhanced {
-			host = target.ip.String()
-			address = net.JoinHostPort(host, portText)
-			input.Host, input.Hostname = host, target.name
-		} else if found || r.virtualDNS.reserved(alias) {
-			return nil, fmt.Errorf("unavailable enhanced DNS address %s", alias)
-		}
+	_, enhanced := ctx.Value(enhancedFlowKey{}).(*enhancedFlowIdentity)
+	origin, err := r.restoreDestination(&input, enhanced)
+	if err != nil {
+		return nil, err
+	}
+	if input.Host != host {
+		host = input.Host
+		address = net.JoinHostPort(host, portText)
 	}
 	decision, err := cfg.forwardDecision(ctx, input, forward, mode, sel)
 	if err != nil {
@@ -400,7 +398,7 @@ func (r *Runtime) planDial(ctx context.Context, network, address, source string)
 	}
 	kind, _ := ctx.Value(inboundKey{}).(string)
 	f := &flow{runtime: r, id: strconv.FormatUint(r.next.Add(1), 10), started: time.Now(), decision: decision,
-		metadata: flowMetadata{network: network, host: input.policyHost(), sni: input.SNI, destinationPort: portText, sourceIP: src,
+		metadata: flowMetadata{hostSource: origin, network: network, host: input.policyHost(), sni: input.SNI, destinationPort: portText, sourceIP: src,
 			sourcePort: srcPortText, inboundPort: inPort, process: proc, signingID: signingID, inbound: kind}}
 	if net.ParseIP(host) != nil {
 		f.metadata.destinationIP = host
@@ -512,6 +510,7 @@ func (f *flow) CloseWrite() error {
 }
 
 type flowMetadata struct {
+	hostSource                                         string
 	network, host, sni, destinationPort, destinationIP string
 	sourceIP, sourcePort, process, signingID, inbound  string
 	inboundPort                                        int
@@ -534,6 +533,9 @@ func (entry flowRecord) object() object {
 	m := entry.metadata
 	metadata := object{"network": m.network, "host": m.host, "destinationPort": m.destinationPort,
 		"sourceIP": m.sourceIP, "sourcePort": m.sourcePort, "inboundPort": m.inboundPort, "process": m.process, "type": m.inbound}
+	if m.hostSource != "" {
+		metadata["hostSource"] = m.hostSource
+	}
 	if m.signingID != "" {
 		metadata["sourceAppSigningIdentifier"] = m.signingID
 		if m.process == "" {
