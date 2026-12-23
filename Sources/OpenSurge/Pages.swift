@@ -74,7 +74,7 @@ struct Overview: View {
               Button("Manage Gateway…") { gatewayPanel = true }
                 .buttonStyle(GlassButtonStyle(size: .compact))
             }.frame(maxWidth: .infinity, alignment: .leading)
-          }.frame(height: 128)
+          }.frame(minHeight: 128)
         }
         section("Remote connectivity", GlassPalette.cyan(dark: dark))
         LazyVGrid(columns: twoColumns, spacing: 16) {
@@ -89,7 +89,7 @@ struct Overview: View {
               Button("Manage devices…", action: manageDevices)
                 .buttonStyle(GlassButtonStyle(size: .compact))
             }.frame(maxWidth: .infinity, alignment: .leading)
-          }.frame(height: 128)
+          }.frame(minHeight: 128)
         }
       }.frame(maxWidth: 920, alignment: .leading).frame(maxWidth: .infinity, alignment: .leading)
         .padding(.bottom)
@@ -128,7 +128,7 @@ struct Overview: View {
           dotColor: engine.running ? GlassPalette.success(dark: dark) : GlassPalette.warning(dark: dark)
         )
       }
-    }.frame(height: 128)
+    }.frame(minHeight: 128)
   }
 
   func section(_ text: String, _ color: Color) -> some View {
@@ -155,7 +155,7 @@ struct Overview: View {
           dotColor: on ? GlassPalette.success(dark: dark) : GlassPalette.warning(dark: dark)
         )
       }
-    }.frame(height: 128)
+    }.frame(minHeight: 128)
   }
 }
 
@@ -213,7 +213,7 @@ struct Rules: View {
         TableColumn("Type", value: \.type).width(min: 90, ideal: 110)
         TableColumn("Value", value: \.value)
         TableColumn("Policy", value: \.policy).width(min: 72, ideal: 100)
-        TableColumn("Hits") { item in Text("\(engine.hits[item.id] ?? 0)") }.width(45)
+        TableColumn("Hits") { item in Text("\(engine.live.hits[item.id] ?? 0)") }.width(45)
       }
       .alternatingRowBackgrounds(.enabled)
       .scrollContentBackground(.hidden)
@@ -592,7 +592,7 @@ struct More: View {
     VStack(alignment: .leading, spacing: 14) {
       HStack {
         smallTitle("Profile")
-        Text(engine.profileName + ".conf")
+        Text(engine.profileName + ".conf").lineLimit(1).truncationMode(.middle).help(engine.profileName)
         GlassActionBar {
           Button("Manage Profiles…") { openWindow(id: "profiles") }
             .buttonStyle(GlassButtonStyle())
@@ -692,7 +692,7 @@ struct Records: View {
   @State var search = ""
   @State var selected: UUID?
   var list: [Entry] {
-    (events ? engine.entries : engine.captures).filter {
+    (events ? engine.live.entries : engine.live.captures).filter {
       search.isEmpty || $0.text.localizedCaseInsensitiveContains(search)
     }
   }
@@ -707,7 +707,7 @@ struct Records: View {
         GlassActionBar {
           GlassSearchField(placeholder: "Filter", text: $search, height: 28)
             .frame(width: 170)
-          Button("Clear") { if events { engine.entries = [] } else { engine.captures = [] } }
+          Button("Clear") { if events { engine.live.entries = [] } else { engine.live.captures = [] } }
             .buttonStyle(GlassButtonStyle())
         }
       }
@@ -909,7 +909,7 @@ struct AIIntegration: View {
         .glassSurface(cornerRadius: GlassRadius.pill, level: .pill)
       }
 
-      HStack(spacing: 6) {
+      LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 6)], alignment: .leading, spacing: 6) {
         ForEach(
           [
             "status", "set_mode", "policies", "select_policy", "test_policy",
@@ -918,6 +918,7 @@ struct AIIntegration: View {
           id: \.self
         ) { tool in
           Text(tool)
+            .lineLimit(1)
             .font(.system(size: 10.5, design: .monospaced))
             .padding(.horizontal, 7)
             .padding(.vertical, 2.5)

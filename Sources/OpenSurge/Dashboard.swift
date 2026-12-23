@@ -12,9 +12,9 @@ private enum SidebarSortOrder: String, CaseIterable {
   case traffic = "Traffic"
 }
 
-private enum DashboardTab: String, CaseIterable, Identifiable {
+enum DashboardTab: String, CaseIterable, Identifiable {
   case recent = "Recent Requests"
-  case active = "Active Connection"
+  case active = "Active Connections"
   case dns = "DNS"
   case devices = "Devices"
   case traffic = "Traffic Statistics"
@@ -30,8 +30,8 @@ private enum LogbookPane: String, CaseIterable {
 private struct SidebarFilterItem: Identifiable {
   let id: String
   let title: String
-  let count: Int
-  let traffic: Int64
+  var count: Int
+  var traffic: Int64
 }
 
 struct Dashboard: View {
@@ -39,12 +39,13 @@ struct Dashboard: View {
   var system: SystemProxy? = nil
   @Environment(\.colorScheme) private var scheme
 
-  init(engine: Engine, system: SystemProxy? = nil) {
+  init(engine: Engine, system: SystemProxy? = nil, initialTab: DashboardTab = .recent) {
+    _tab = State(initialValue: initialTab)
     self.engine = engine
     self.system = system
   }
 
-  @State private var tab: DashboardTab = .recent
+  @State private var tab: DashboardTab
   @State private var grouping: SidebarGrouping = .byHost
   @State private var sidebarSort: SidebarSortOrder = .activity
   @State private var showFullPath = false
@@ -78,44 +79,50 @@ struct Dashboard: View {
   @State private var liveDNSDisplayCount: Int?
 
   private var activeSource: [Connection] {
-    pausedActive ?? engine.connections
+    pausedActive ?? engine.live.connections
   }
 
   private var recentSource: [Connection] {
-    (pausedRecent ?? history).filter { !hiddenRecentKeys.contains($0.flowKey) }
+    let rows = pausedRecent ?? history
+    let hidden = hiddenRecentKeys
+    return hidden.isEmpty ? rows : rows.filter { !hidden.contains($0.flowKey) }
   }
 
   private var sidebarItems: [SidebarFilterItem] {
-    let all = activeSource + recentSource
-    let grouped = Dictionary(grouping: all) { c in
-      grouping == .byHost ? c.hostKey : c.clientKey
-    }
-    let items = grouped.map { key, rows in
-      let title: String
-      if grouping == .byHost {
-        title = key
-      } else {
-        title = showFullPath ? key : (rows.first?.shortClientName ?? displayProcessName(key))
+    let byHost = grouping == .byHost
+    let fullPath = showFullPath
+    let sort = sidebarSort
+    var items: [String: SidebarFilterItem] = [:]
+    for rows in [activeSource, recentSource] {
+      for row in rows {
+        let key = byHost ? row.hostKey : row.clientKey
+        if items[key] == nil {
+          items[key] = SidebarFilterItem(id: key, title: byHost || fullPath ? key : row.shortClientName,
+                                         count: 0, traffic: 0)
+        }
+        items[key]?.count += 1
+        items[key]?.traffic += row.upload + row.download
       }
-      let totalTraffic = rows.reduce(Int64(0)) { $0 + $1.upload + $1.download }
-      return SidebarFilterItem(id: key, title: title, count: rows.count, traffic: totalTraffic)
     }
-    return items.sorted { lhs, rhs in
-      switch sidebarSort {
-      case .activity:
-        if lhs.count != rhs.count { return lhs.count > rhs.count }
-        return lhs.title.localizedStandardCompare(rhs.title) == .orderedAscending
-      case .name:
-        return lhs.title.localizedStandardCompare(rhs.title) == .orderedAscending
-      case .traffic:
-        if lhs.traffic != rhs.traffic { return lhs.traffic > rhs.traffic }
-        return lhs.title.localizedStandardCompare(rhs.title) == .orderedAscending
+    return items.values.sorted { lhs, rhs in
+      switch sort {
+      case .activity where lhs.count != rhs.count: return lhs.count > rhs.count
+      case .traffic where lhs.traffic != rhs.traffic: return lhs.traffic > rhs.traffic
+      default:
+        // Host keys are network identifiers. Avoid locale collation on every packet snapshot.
+        if byHost { return lhs.title < rhs.title }
+        let order = lhs.title.localizedStandardCompare(rhs.title)
+        return order == .orderedSame ? lhs.id < rhs.id : order == .orderedAscending
       }
     }
   }
 
   private func filteredConnections(archived: Bool) -> [Connection] {
     let base = archived ? recentSource : activeSource
+    let search = self.search
+    let sidebarFilter = self.sidebarFilter
+    let grouping = self.grouping
+    if sidebarFilter == nil && search.isEmpty { return base.sorted(using: order) }
     return base.filter { c in
       let matchesSidebar: Bool
       if let sidebarFilter {
@@ -127,22 +134,10 @@ struct Dashboard: View {
     }.sorted(using: order)
   }
 
-  private var visibleActive: [Connection] { filteredConnections(archived: false) }
-  private var visibleRecent: [Connection] { filteredConnections(archived: true) }
-
-  private var selectedTableConnection: Connection? {
-    switch tab {
-    case .active: return visibleActive.first { $0.id == activeSelection }
-    case .recent: return visibleRecent.first { $0.id == recentSelection }
-    default: return nil
-    }
-  }
-
-  private var displayedItemCount: Int {
+  private func displayedItemCount(connectionCount: Int) -> Int {
     if showingRemote { return 0 }
     switch tab {
-    case .recent: return visibleRecent.count
-    case .active: return visibleActive.count
+    case .recent, .active: return connectionCount
     case .dns: return liveDNSDisplayCount ?? dnsDisplayCount
     case .devices: return deviceSummaryRows.count
     case .traffic: return trafficItemCount
@@ -152,7 +147,7 @@ struct Dashboard: View {
   }
 
   private var filteredHTTPTransactions: [HTTPRecord] {
-    engine.transactions.filter { row in
+    engine.live.transactions.filter { row in
       search.isEmpty
         || [row.url, row.method, row.status, row.details].contains {
           $0.localizedCaseInsensitiveContains(search)
@@ -161,7 +156,7 @@ struct Dashboard: View {
   }
 
   private var filteredEventEntries: [Entry] {
-    engine.entries.filter {
+    engine.live.entries.filter {
       search.isEmpty || $0.text.localizedCaseInsensitiveContains(search)
     }
   }
@@ -209,15 +204,15 @@ struct Dashboard: View {
     .sheet(item: $inspecting) { item in
       let archived = inspectingArchived
       let sameFlow: (Connection) -> Bool = { $0.id == item.id && $0.start == item.start }
-      let live = !archived && engine.connections.contains(where: sameFlow)
-      let current = (archived ? history : engine.connections).first(where: sameFlow) ?? item
+      let live = !archived && engine.live.connections.contains(where: sameFlow)
+      let current = (archived ? history : engine.live.connections).first(where: sameFlow) ?? item
       let resolved = finishedInspection ?? current
       ConnectionDetails(
         connection: resolved,
         active: live,
-        onCreateRule: resolved.destinationHost.isEmpty ? nil : {
+        onCreateRule: resolved.endpointHost.isEmpty ? nil : {
           inspecting = nil
-          ruleDraft = ruleForHost(resolved.destinationHost)
+          ruleDraft = ruleForHost(resolved.endpointHost)
         }
       )
       .task(id: live) {
@@ -303,14 +298,15 @@ struct Dashboard: View {
 
       ScrollView {
         LazyVStack(alignment: .leading, spacing: 2) {
-          if sidebarItems.isEmpty {
+          let items = sidebarItems
+          if items.isEmpty {
             Text(engine.running ? "No recorded traffic yet" : "Start proxy to inspect traffic")
               .font(.system(size: 11.5))
               .foregroundStyle(.secondary)
               .padding(.horizontal, 10)
               .padding(.vertical, 8)
           } else {
-            ForEach(sidebarItems) { item in
+            ForEach(items) { item in
               sidebarRow(
                 title: item.title,
                 count: item.count,
@@ -390,7 +386,9 @@ struct Dashboard: View {
   // MARK: - Main Area
 
   private var mainArea: some View {
-    VStack(spacing: 0) {
+    let rows = !showingRemote && (tab == .recent || tab == .active)
+      ? filteredConnections(archived: tab == .recent) : []
+    return VStack(spacing: 0) {
       topBar
       hairlineHorizontal
 
@@ -401,14 +399,17 @@ struct Dashboard: View {
             .glassSurface(cornerRadius: 14, level: .card)
             .padding(12)
         } else {
-          tabContent
+          tabContent(rows: rows)
         }
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity)
 
       if !showingRemote {
         hairlineHorizontal
-        bottomBar
+        GeometryReader { proxy in
+          bottomBar(rows: rows, compact: proxy.size.width < (engine.debugPort == nil ? 850 : 1040))
+        }
+        .frame(height: 42)
       }
     }
   }
@@ -423,11 +424,15 @@ struct Dashboard: View {
     )
 
     return HStack(spacing: 12) {
-      GlassSegmentedPill(
-        options: DashboardTab.allCases,
-        selection: tabBinding,
-        style: .toolbarTabs
-      ) { $0.rawValue }
+      ViewThatFits(in: .horizontal) {
+        GlassSegmentedPill(options: DashboardTab.allCases, selection: tabBinding, style: .toolbarTabs) {
+          $0.rawValue
+        }.fixedSize()
+        Picker("Dashboard", selection: tabBinding) {
+          ForEach(DashboardTab.allCases) { tab in Text(tab.rawValue).tag(tab) }
+        }
+        .labelsHidden().pickerStyle(.menu).fixedSize()
+      }
 
       Spacer(minLength: 8)
 
@@ -451,7 +456,7 @@ struct Dashboard: View {
           Button("Clear Filter") { search = "" }
             .disabled(search.isEmpty)
         }
-        .frame(maxWidth: 200)
+        .frame(minWidth: 150, maxWidth: 200)
       }
     }
     .padding(.horizontal, 14)
@@ -463,13 +468,13 @@ struct Dashboard: View {
   }
 
   @ViewBuilder
-  private var tabContent: some View {
+  private func tabContent(rows: [Connection]) -> some View {
     switch tab {
     case .recent:
-      connectionTableCard(rows: visibleRecent, archived: true, selection: $recentSelection)
+      connectionTableCard(rows: rows, archived: true, selection: $recentSelection)
         .padding(12)
     case .active:
-      connectionTableCard(rows: visibleActive, archived: false, selection: $activeSelection)
+      connectionTableCard(rows: rows, archived: false, selection: $activeSelection)
         .padding(12)
     case .dns:
       DNSDashboardView(
@@ -486,7 +491,7 @@ struct Dashboard: View {
         search: search,
         showFullPath: showFullPath,
         onInspect: { conn, archived in inspect(conn, archived: archived) },
-        onCreateRule: { ruleDraft = ruleForHost($0.destinationHost) },
+        onCreateRule: { ruleDraft = ruleForHost($0.endpointHost) },
         onClose: { close($0) }
       )
       .padding(12)
@@ -527,7 +532,7 @@ struct Dashboard: View {
         order: $order,
         canClose: canClose,
         onInspect: { inspect($0, archived: archived) },
-        onCreateRule: { ruleDraft = ruleForHost($0.destinationHost) },
+        onCreateRule: { ruleDraft = ruleForHost($0.endpointHost) },
         onClose: { close($0) }
       )
     }
@@ -557,7 +562,7 @@ struct Dashboard: View {
   }
 
   private func emptyMessage(archived: Bool) -> String {
-    if !engine.running && !archived && engine.connections.isEmpty {
+    if !engine.running && !archived && engine.live.connections.isEmpty {
       return "Engine stopped"
     }
     if !search.isEmpty || sidebarFilter != nil {
@@ -567,7 +572,7 @@ struct Dashboard: View {
   }
 
   private func emptySubtitle(archived: Bool) -> String? {
-    if !engine.running && !archived && engine.connections.isEmpty {
+    if !engine.running && !archived && engine.live.connections.isEmpty {
       return "Start the proxy to inspect live connections."
     }
     if !search.isEmpty || sidebarFilter != nil {
@@ -578,16 +583,24 @@ struct Dashboard: View {
 
   // MARK: - Bottom Action Bar
 
-  private var bottomBar: some View {
-    HStack(spacing: 8) {
+  private func bottomBar(rows: [Connection], compact: Bool) -> some View {
+    let selection = tab == .recent ? recentSelection : activeSelection
+    let selectedTableConnection = selection.flatMap { id in rows.first { $0.id == id } }
+    return HStack(spacing: 8) {
       GlassActionBar {
-        Button("Clear") { clearCurrentTab() }
+        Button { clearCurrentTab() } label: {
+          if compact { Image(systemName: "trash") } else { Text("Clear") }
+        }
+          .help("Clear current tab")
           .buttonStyle(GlassButtonStyle())
           .disabled(!canClearCurrentTab)
 
-        Button("Reload") {
+        Button {
           Task { await reloadData() }
+        } label: {
+          if compact { Image(systemName: "arrow.clockwise") } else { Text("Reload") }
         }
+        .help("Reload")
         .buttonStyle(GlassButtonStyle())
 
         Button {
@@ -607,7 +620,8 @@ struct Dashboard: View {
         )
         .help(updatesPaused ? "Resume live updates" : "Pause live updates")
 
-        Button(engine.debugPort != nil ? "Disable HTTP Capture" : "Enable HTTP Capture") {
+        let debugLabel = engine.debugPort != nil ? "Disable HTTP Capture" : "Enable HTTP Capture"
+        Button(compact ? "Capture" : debugLabel) {
           if engine.debugPort != nil {
             engine.stopDebugger()
           } else {
@@ -621,9 +635,10 @@ struct Dashboard: View {
           )
         )
         .disabled(engine.busy || engine.debugStarting)
+        .help(debugLabel)
 
         Button(
-          engine.profile.decryptHosts.isEmpty
+          compact ? "MitM" : engine.profile.decryptHosts.isEmpty
             ? "Enable MitM" : "MitM (\(engine.profile.decryptHosts.count))"
         ) {
           showingMitM = true
@@ -635,7 +650,7 @@ struct Dashboard: View {
           )
         )
 
-        GlassTextMenu(title: "Proxy Control") {
+        GlassTextMenu(title: compact ? "Proxy" : "Proxy Control") {
           Button(engine.running ? "Stop Proxy" : "Start Proxy") {
             Task {
               if engine.running {
@@ -709,15 +724,16 @@ struct Dashboard: View {
             Circle()
               .fill(GlassPalette.success(dark: scheme == .dark))
               .frame(width: 6, height: 6)
-            Text(copiedDebugAddress ? "Copied 127.0.0.1:\(debugPort)" : "Debug 127.0.0.1:\(debugPort)")
-              .font(.system(size: 11, weight: .medium).monospacedDigit())
+            if compact { Image(systemName: copiedDebugAddress ? "checkmark" : "doc.on.doc") }
+            else { Text(copiedDebugAddress ? "Copied 127.0.0.1:\(debugPort)" : "Debug 127.0.0.1:\(debugPort)")
+              .font(.system(size: 11, weight: .medium).monospacedDigit()) }
           }
         }
         .buttonStyle(GlassButtonStyle(size: .compact, pill: true))
         .help("Click to copy HTTP debug listener address 127.0.0.1:\(debugPort)")
       }
 
-      if updatesPaused {
+      if updatesPaused && !compact {
         let warning = GlassPalette.warning(dark: scheme == .dark)
         Text("PAUSED")
           .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
@@ -734,7 +750,7 @@ struct Dashboard: View {
           )
       }
 
-      Text(displayedItemCountLabel)
+      Text(displayedItemCountLabel(connectionCount: rows.count))
         .font(.system(size: 11, weight: .medium).monospacedDigit())
         .foregroundStyle(.secondary)
         .padding(.horizontal, 9)
@@ -758,7 +774,8 @@ struct Dashboard: View {
 
   // MARK: - Actions & Polling
 
-  private var displayedItemCountLabel: String {
+  private func displayedItemCountLabel(connectionCount: Int) -> String {
+    let displayedItemCount = displayedItemCount(connectionCount: connectionCount)
     switch tab {
     case .recent, .active: return plural(displayedItemCount, "connection")
     case .devices: return plural(displayedItemCount, "device")
@@ -779,7 +796,7 @@ struct Dashboard: View {
   private var canClearCurrentTab: Bool {
     switch tab {
     case .recent: return !recentSource.isEmpty
-    case .logbook: return logbookPane == .events ? !engine.entries.isEmpty : !engine.transactions.isEmpty
+    case .logbook: return logbookPane == .events ? !engine.live.entries.isEmpty : !engine.live.transactions.isEmpty
     default: return !search.isEmpty || sidebarFilter != nil
     }
   }
@@ -791,9 +808,9 @@ struct Dashboard: View {
       recentSelection = nil
     case .logbook:
       if logbookPane == .events {
-        engine.entries = []
+        engine.live.entries = []
       } else {
-        engine.transactions = []
+        engine.live.transactions = []
       }
     default:
       search = ""
@@ -808,7 +825,7 @@ struct Dashboard: View {
       pausedRecent = nil
     } else {
       updatesPaused = true
-      pausedActive = engine.connections
+      pausedActive = engine.live.connections
       pausedRecent = history
     }
   }
@@ -848,7 +865,7 @@ struct Dashboard: View {
   private func reloadData() async {
     hiddenRecentKeys.removeAll()
     if updatesPaused {
-      pausedActive = engine.connections
+      pausedActive = engine.live.connections
     }
     await fetchHistory()
     if updatesPaused {
@@ -868,7 +885,7 @@ struct Dashboard: View {
   private func canClose(_ c: Connection) -> Bool {
     engine.running
       && !closing.contains(c.id)
-      && engine.connections.contains(where: { $0.id == c.id })
+      && engine.live.connections.contains(where: { $0.id == c.id && $0.start == c.start })
   }
 
   private func close(_ c: Connection) {
@@ -911,111 +928,283 @@ private struct DashboardConnectionTable: View {
   let onClose: (Connection) -> Void
 
   var body: some View {
-    let dark = scheme == .dark
-    let now = Date()
-    Table(rows, selection: $selection, sortOrder: $order) {
-      TableColumn("ID", value: \.id) { c in
-        HStack(spacing: 5) {
-          Circle()
-            .fill(c.statusDotColor(archived: archived, dark: dark))
-            .frame(width: 7, height: 7)
-          Text(c.id.isEmpty ? "—" : c.id)
-            .monospacedDigit()
-            .lineLimit(1)
-        }
-      }
-      .width(min: 44, ideal: 56)
-
-      TableColumn("Date", value: \.start) { c in
-        Text(c.startTimeLabel)
-          .monospacedDigit()
-          .lineLimit(1)
-      }
-      .width(min: 56, ideal: 68)
-
-      TableColumn("Client", value: \.process) { c in
-        Text(c.displayClient(fullPath: showFullPath))
-          .lineLimit(1)
-          .truncationMode(.middle)
-          .help(c.clientKey)
-      }
-      .width(min: 72, ideal: 98)
-
-      TableColumn("Rule", value: \.rule) { c in
-        Text(c.rule.isEmpty ? "—" : c.rule)
-          .lineLimit(1)
-      }
-      .width(min: 70, ideal: 94)
-
-      TableColumn("Policy", value: \.policy) { c in
-        Text(c.policy.isEmpty ? "—" : c.policy)
-          .fontWeight(c.hasSemanticPolicyColor ? .medium : .regular)
-          .foregroundStyle(c.policyColor(dark: dark))
-          .lineLimit(1)
-      }
-      .width(min: 74, ideal: 98)
-
-      TableColumn("Up", value: \.upload) { c in
-        Text(sizeText(c.upload))
-          .monospacedDigit()
-          .lineLimit(1)
-      }
-      .width(min: 48, ideal: 60)
-
-      TableColumn("Down", value: \.download) { c in
-        Text(sizeText(c.download))
-          .monospacedDigit()
-          .lineLimit(1)
-      }
-      .width(min: 52, ideal: 66)
-
-      TableColumn("Duration") { c in
-        Text(c.durationLabel(archived: archived, now: now))
-          .monospacedDigit()
-          .foregroundStyle(.secondary)
-          .lineLimit(1)
-      }
-      .width(min: 52, ideal: 64)
-
-      TableColumn("Method", value: \.methodLabel) { c in
-        let tint = c.methodTintColor(dark: dark)
-        Text(c.methodLabel)
-          .font(.system(size: 10.5, weight: .semibold))
-          .foregroundStyle(tint.map { AnyShapeStyle($0) } ?? AnyShapeStyle(.secondary))
-          .padding(.horizontal, 6)
-          .padding(.vertical, 1.5)
-          .background(
-            Capsule(style: .continuous)
-              .fill((tint ?? .primary).opacity(tint == nil ? (dark ? 0.08 : 0.05) : (dark ? 0.16 : 0.11)))
-          )
-          .lineLimit(1)
-      }
-      .width(min: 52, ideal: 64)
-
-      TableColumn("URL", value: \.host) { c in
-        Text(c.host)
-          .lineLimit(1)
-          .truncationMode(.middle)
-          .help(c.host)
-      }
-      .width(min: 140)
+    GeometryReader { bounds in
+      ConnectionGrid(model: self, compact: bounds.size.width < 920, dark: scheme == .dark)
     }
-    .scrollContentBackground(.hidden)
-    .alternatingRowBackgrounds(.enabled)
-    .contextMenu(forSelectionType: String.self) { keys in
-      if let c = rows.first(where: { keys.contains($0.id) }) {
-        Button("Inspect Connection") { onInspect(c) }
-        Button("Copy Destination") { copyText(c.host) }
-        Button("Create Rule for Host…") { onCreateRule(c) }
-        if !archived {
-          Divider()
-          Button("Close Connection") { onClose(c) }
-            .disabled(!canClose(c))
+  }
+}
+
+// Reuse AppKit cells when connections enter and leave the snapshot. The stable
+// selection belongs to the connection ID, never to its current row number.
+private struct ConnectionGrid: NSViewRepresentable {
+  let model: DashboardConnectionTable
+  let compact: Bool
+  let dark: Bool
+
+  enum Field: String, CaseIterable {
+    case id = "ID"
+    case date = "Date"
+    case client = "Client"
+    case rule = "Rule"
+    case policy = "Policy"
+    case up = "Up"
+    case down = "Down"
+    case duration = "Duration"
+    case method = "Method"
+    case host = "Destination"
+
+    var width: CGFloat {
+      switch self {
+      case .id: 68
+      case .date: 80
+      case .client: 108
+      case .rule: 88
+      case .policy: 112
+      case .up, .down: 78
+      case .duration: 82
+      case .method: 76
+      case .host: 140
+      }
+    }
+
+    var comparator: KeyPathComparator<Connection>? {
+      switch self {
+      case .id: KeyPathComparator(\.id)
+      case .date: KeyPathComparator(\.start)
+      case .client: KeyPathComparator(\.process)
+      case .rule: KeyPathComparator(\.rule)
+      case .policy: KeyPathComparator(\.policy)
+      case .up: KeyPathComparator(\.upload)
+      case .down: KeyPathComparator(\.download)
+      case .method: KeyPathComparator(\.methodLabel)
+      case .host: KeyPathComparator(\.host)
+      case .duration: nil
+      }
+    }
+  }
+
+  func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+  func makeNSView(context: Context) -> NSScrollView {
+    let scroll = NSScrollView()
+    scroll.backgroundColor = .controlBackgroundColor
+    scroll.hasVerticalScroller = true
+    scroll.hasHorizontalScroller = true
+    scroll.autohidesScrollers = true
+    let table = NSTableView()
+    table.wantsLayer = true
+    scroll.contentView.drawsBackground = false
+    table.backgroundColor = .clear
+    table.style = .plain
+    table.usesAlternatingRowBackgroundColors = true
+    table.rowHeight = 22
+    table.intercellSpacing = NSSize(width: 2, height: 1)
+    table.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
+    table.allowsColumnReordering = false
+    table.delegate = context.coordinator
+    table.dataSource = context.coordinator
+    table.target = context.coordinator
+    table.doubleAction = #selector(Coordinator.inspect(_:))
+    let menu = NSMenu()
+    menu.delegate = context.coordinator
+    menu.autoenablesItems = false
+    table.menu = menu
+    scroll.documentView = table
+    table.frame.size.width = scroll.contentSize.width
+    table.autoresizingMask = [.width]
+    context.coordinator.table = table
+    return scroll
+  }
+
+  func updateNSView(_ scroll: NSScrollView, context: Context) {
+    context.coordinator.update(self)
+  }
+
+  @MainActor
+  final class Coordinator: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSMenuDelegate {
+    weak var table: NSTableView?
+    var grid: ConnectionGrid
+    var applying = false
+    var now = Date()
+    private let bytes: ByteCountFormatter = {
+      let formatter = ByteCountFormatter()
+      formatter.countStyle = .decimal
+      formatter.zeroPadsFractionDigits = false
+      return formatter
+    }()
+    init(_ grid: ConnectionGrid) { self.grid = grid }
+
+    func update(_ next: ConnectionGrid) {
+      guard let table else { return }
+      applying = true
+      defer { applying = false }
+      let rebuild = table.tableColumns.isEmpty || grid.compact != next.compact
+      grid = next
+      now = Date()
+      if rebuild {
+        table.tableColumns.forEach { table.removeTableColumn($0) }
+        let fields: [Field] =
+          grid.compact ? [.client, .rule, .policy, .up, .down, .host] : Field.allCases
+        for field in fields {
+          let column = NSTableColumn(identifier: .init(field.rawValue))
+          column.title = field.rawValue
+          column.minWidth = field == .host ? 90 : 46
+          column.width = field.width
+          if field.comparator != nil {
+            column.sortDescriptorPrototype = NSSortDescriptor(key: field.rawValue, ascending: true)
+          }
+          table.addTableColumn(column)
+        }
+        table.sizeLastColumnToFit()
+      }
+      let descriptors = grid.model.order.compactMap { comparator -> NSSortDescriptor? in
+        guard
+          let field = Field.allCases.first(where: { $0.comparator?.keyPath == comparator.keyPath })
+        else { return nil }
+        return NSSortDescriptor(key: field.rawValue, ascending: comparator.order == .forward)
+      }
+      if table.sortDescriptors != descriptors { table.sortDescriptors = descriptors }
+      if rebuild {
+        table.reloadData()
+      } else {
+        if table.numberOfRows != grid.model.rows.count { table.noteNumberOfRowsChanged() }
+        let visible = table.rows(in: table.visibleRect)
+        for row in visible.location..<NSMaxRange(visible) where grid.model.rows.indices.contains(row) {
+          for (index, column) in table.tableColumns.enumerated() {
+            if let cell = table.view(atColumn: index, row: row, makeIfNecessary: false)
+              as? NSTextField,
+              let field = Field(rawValue: column.identifier.rawValue)
+            {
+              configure(cell, field, grid.model.rows[row])
+            }
+          }
         }
       }
-    } primaryAction: { keys in
-      if let c = rows.first(where: { keys.contains($0.id) }) {
-        onInspect(c)
+      let selected = grid.model.selection.flatMap { id in grid.model.rows.firstIndex { $0.id == id }
+      }
+      if let selected {
+        if selected != table.selectedRow {
+          table.selectRowIndexes(IndexSet(integer: selected), byExtendingSelection: false)
+        }
+      } else if table.selectedRow != -1 {
+        table.deselectAll(nil)
+      }
+    }
+
+    func numberOfRows(in tableView: NSTableView) -> Int { grid.model.rows.count }
+
+    func tableView(
+      _ tableView: NSTableView, sortDescriptorsDidChange oldDescriptors: [NSSortDescriptor]
+    ) {
+      guard !applying else { return }
+      let order = tableView.sortDescriptors.compactMap {
+        descriptor -> KeyPathComparator<Connection>? in
+        guard let key = descriptor.key, var comparator = Field(rawValue: key)?.comparator else {
+          return nil
+        }
+        comparator.order = descriptor.ascending ? .forward : .reverse
+        return comparator
+      }
+      if !order.isEmpty { grid.model.order = order }
+    }
+
+    func tableViewSelectionDidChange(_ notification: Notification) {
+      guard !applying, let table else { return }
+      let row = table.selectedRow
+      grid.model.selection = grid.model.rows.indices.contains(row) ? grid.model.rows[row].id : nil
+    }
+
+    func tableView(_ tableView: NSTableView, viewFor column: NSTableColumn?, row: Int) -> NSView? {
+      guard let column, let field = Field(rawValue: column.identifier.rawValue),
+        grid.model.rows.indices.contains(row)
+      else { return nil }
+      let cell =
+        tableView.makeView(withIdentifier: column.identifier, owner: self) as? NSTextField
+        ?? NSTextField(labelWithString: "")
+      cell.identifier = column.identifier
+      cell.lineBreakMode =
+        field == .host || field == .client ? .byTruncatingMiddle : .byTruncatingTail
+      cell.maximumNumberOfLines = 1
+      cell.font = .monospacedDigitSystemFont(ofSize: 12, weight: .regular)
+      configure(cell, field, grid.model.rows[row])
+      return cell
+    }
+
+    func configure(_ cell: NSTextField, _ field: Field, _ c: Connection) {
+      let text: String
+      switch field {
+      case .id:
+        text = "● " + (c.id.isEmpty ? "—" : c.id)
+        let label = NSMutableAttributedString(string: text)
+        label.addAttribute(
+          .foregroundColor,
+          value: NSColor(c.statusDotColor(archived: grid.model.archived, dark: grid.dark)),
+          range: NSRange(location: 0, length: 1))
+        cell.attributedStringValue = label
+      case .date: text = c.startTimeLabel
+      case .client: text = c.displayClient(fullPath: grid.model.showFullPath)
+      case .rule: text = c.rule.isEmpty ? "—" : c.rule
+      case .policy:
+        text = c.policy.isEmpty ? "—" : c.policy
+        cell.textColor =
+          c.hasSemanticPolicyColor ? NSColor(c.policyColor(dark: grid.dark)) : .labelColor
+      case .up: text = c.upload == 0 ? "0 B" : bytes.string(fromByteCount: c.upload)
+      case .down: text = c.download == 0 ? "0 B" : bytes.string(fromByteCount: c.download)
+      case .duration:
+        text = c.durationLabel(archived: grid.model.archived, now: now)
+        cell.textColor = .secondaryLabelColor
+      case .method:
+        text = c.methodLabel
+        cell.textColor =
+          c.methodTintColor(dark: grid.dark).map { NSColor($0) } ?? .secondaryLabelColor
+      case .host: text = c.host
+      }
+      if cell.stringValue != text { cell.stringValue = text }
+      let help = field == .client ? c.clientKey : text
+      if cell.toolTip != help { cell.toolTip = help }
+    }
+
+    @objc func inspect(_ sender: NSTableView) {
+      guard grid.model.rows.indices.contains(sender.clickedRow) else { return }
+      grid.model.onInspect(grid.model.rows[sender.clickedRow])
+    }
+
+    // Retain the clicked connection while the menu is open, even if traffic reorders the rows.
+    func menuNeedsUpdate(_ menu: NSMenu) {
+      menu.removeAllItems()
+      guard let table else { return }
+      let row = table.clickedRow >= 0 ? table.clickedRow : table.selectedRow
+      guard grid.model.rows.indices.contains(row) else { return }
+      let connection = grid.model.rows[row]
+      func add(_ title: String, _ selector: Selector, enabled: Bool = true) {
+        let item = menu.addItem(withTitle: title, action: selector, keyEquivalent: "")
+        item.target = self
+        item.representedObject = connection
+        item.isEnabled = enabled
+      }
+      add("Inspect Connection", #selector(inspectItem))
+      add("Copy Destination", #selector(copyItem))
+      add("Create Rule for Host…", #selector(ruleItem))
+      if !grid.model.archived {
+        menu.addItem(.separator())
+        add("Close Connection", #selector(closeItem), enabled: grid.model.canClose(connection))
+      }
+    }
+
+    @objc func inspectItem(_ item: NSMenuItem) {
+      if let c = item.representedObject as? Connection { grid.model.onInspect(c) }
+    }
+    @objc func copyItem(_ item: NSMenuItem) {
+      if let c = item.representedObject as? Connection { copyText(c.host) }
+    }
+    @objc func ruleItem(_ item: NSMenuItem) {
+      if let c = item.representedObject as? Connection { grid.model.onCreateRule(c) }
+    }
+    @objc func closeItem(_ item: NSMenuItem) {
+      if let c = item.representedObject as? Connection, !grid.model.archived,
+        grid.model.canClose(c)
+      {
+        grid.model.onClose(c)
       }
     }
   }
@@ -1166,13 +1355,13 @@ private struct ObservedDNSRow: Identifiable {
 
 @MainActor
 private func observedDNSRecords(from connections: [Connection], search: String) -> [ObservedDNSRow] {
-  let pairs = connections.filter { !$0.destinationHost.isEmpty && !$0.destinationIP.isEmpty }
-  let grouped = Dictionary(grouping: pairs) { "\($0.destinationHost)|\($0.destinationIP)" }
+  let pairs = connections.filter { !$0.endpointHost.isEmpty && !$0.destinationIP.isEmpty }
+  let grouped = Dictionary(grouping: pairs) { "\($0.endpointHost)|\($0.destinationIP)" }
   return grouped.compactMap { key, values in
     guard let first = values.first else { return nil }
     let row = ObservedDNSRow(
       id: key,
-      host: first.destinationHost,
+      host: first.endpointHost,
       ip: first.destinationIP,
       count: values.count,
       policy: first.policy
@@ -1271,8 +1460,10 @@ private struct DNSDashboardView: View {
             .padding(.horizontal, 12)
             .padding(.top, 10)
           Table(staticHosts) {
-            TableColumn("Hostname") { Text($0.assignment?.name ?? "").textSelection(.enabled) }
-            TableColumn("Address") { Text($0.assignment?.value ?? "").monospacedDigit().textSelection(.enabled) }
+            TableColumn("Hostname") { Text($0.assignment?.name ?? "").lineLimit(1).help($0.assignment?.name ?? "").textSelection(.enabled) }
+              .width(min: 62, ideal: 76)
+            TableColumn("Address") { Text($0.assignment?.value ?? "").monospacedDigit().lineLimit(1).help($0.assignment?.value ?? "").textSelection(.enabled) }
+              .width(min: 64, ideal: 80)
           }
           .scrollContentBackground(.hidden)
           .alternatingRowBackgrounds(.enabled)
@@ -1282,7 +1473,7 @@ private struct DNSDashboardView: View {
             }
           }
         }
-        .frame(width: 300)
+        .frame(minWidth: 190, idealWidth: 205, maxWidth: 210)
         .glassSurface(cornerRadius: 14, level: .card)
 
         VStack(alignment: .leading, spacing: 8) {
@@ -1306,14 +1497,18 @@ private struct DNSDashboardView: View {
           .padding(.top, 10)
 
           Table(resolutions) {
-            TableColumn("Host") { Text($0.host).textSelection(.enabled) }
+            TableColumn("Host") { Text($0.host).lineLimit(1).help($0.host).textSelection(.enabled) }
+              .width(min: 58, ideal: 76)
             TableColumn("Resolved IP") {
-              Text($0.ip).monospacedDigit().textSelection(.enabled)
+              Text($0.ip).monospacedDigit().lineLimit(1).help($0.ip).textSelection(.enabled)
             }
-            TableColumn("Source", value: \.source)
-              .width(min: 80, ideal: 115)
-            TableColumn("Detail") { Text($0.detail).monospacedDigit().foregroundStyle(.secondary) }
-              .width(min: 68, ideal: 86)
+            .width(min: 76, ideal: 92)
+            TableColumn("Source") { Text($0.source).lineLimit(1).help($0.source) }
+              .width(min: 52, ideal: 62)
+            TableColumn("Detail") {
+              Text($0.detail).monospacedDigit().foregroundStyle(.secondary).lineLimit(1).help($0.detail)
+            }
+            .width(min: 50, ideal: 60)
           }
           .scrollContentBackground(.hidden)
           .alternatingRowBackgrounds(.enabled)
@@ -1403,7 +1598,7 @@ private struct DevicesDashboardView: View {
       VStack(spacing: 12) {
         Table(devices, selection: $selectedDevice, sortOrder: $sortOrder) {
           TableColumn("Device IP", value: \.id)
-            .width(min: 180, ideal: 260)
+            .width(min: 145, ideal: 188)
           TableColumn("Connections", value: \.count) {
             Text("\($0.count)").monospacedDigit()
           }
@@ -1433,7 +1628,7 @@ private struct DevicesDashboardView: View {
 
         if let selectedDevice {
           let deviceConnections = connections.filter {
-            $0.source == selectedDevice
+            TrafficDimension.device.key($0) == selectedDevice
               && (search.isEmpty || $0.matches(search, archived: false))
           }.sorted(using: detailOrder)
           VStack(alignment: .leading, spacing: 8) {
@@ -1455,8 +1650,8 @@ private struct DevicesDashboardView: View {
               showFullPath: showFullPath,
               selection: $detailSelection,
               order: $detailOrder,
-              canClose: { c in engine.running && engine.connections.contains(where: { $0.id == c.id }) },
-              onInspect: { c in onInspect(c, !engine.connections.contains(where: { $0.id == c.id })) },
+              canClose: { c in engine.running && engine.live.connections.contains(where: { $0.id == c.id && $0.start == c.start }) },
+              onInspect: { c in onInspect(c, !engine.live.connections.contains(where: { $0.id == c.id && $0.start == c.start })) },
               onCreateRule: onCreateRule,
               onClose: onClose
             )
@@ -1489,7 +1684,7 @@ private struct LogbookDashboardView: View {
       }
 
       if pane == .events {
-        let rows = engine.entries.filter {
+        let rows = engine.live.entries.filter {
           search.isEmpty || $0.text.localizedCaseInsensitiveContains(search)
         }
         VStack(spacing: 0) {
@@ -1646,13 +1841,9 @@ private enum ConnectionDateHelper {
 }
 
 extension Connection {
-  fileprivate var destinationHost: String {
-    guard let end = host.lastIndex(of: ":") else { return host }
-    return String(host[..<end]).trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
-  }
-
   fileprivate var hostKey: String {
-    destinationHost.isEmpty ? host : destinationHost
+    let name = endpointHost
+    return name.isEmpty ? host : name
   }
 
   fileprivate var clientKey: String {
@@ -1810,9 +2001,9 @@ struct ConnectionBrowser: View {
   private var visible: [Connection] {
     (paused ?? connections).filter { $0.matches(search, archived: archived) }.sorted(using: order)
   }
-  private var selected: Connection? { visible.first { $0.id == selection } }
-
   var body: some View {
+    let visible = self.visible
+    let selected = selection.flatMap { id in visible.first { $0.id == id } }
     VStack(alignment: .leading, spacing: 8) {
       HStack(spacing: 8) {
         if let title {
@@ -1891,7 +2082,7 @@ struct ConnectionBrowser: View {
         if let c = visible.first(where: { keys.contains($0.id) }) {
           Button("Inspect Connection") { inspect(c) }
           Button("Copy Destination") { copyText(c.host) }
-          Button("Create Rule for Host…") { draft = ruleForHost(c.destinationHost) }
+          Button("Create Rule for Host…") { draft = ruleForHost(c.endpointHost) }
           if !archived {
             Divider()
             Button("Close Connection") { close(c) }.disabled(!canClose(c))
@@ -1919,15 +2110,15 @@ struct ConnectionBrowser: View {
     }
     .sheet(item: $inspecting) { item in
       let sameFlow: (Connection) -> Bool = { $0.id == item.id && $0.start == item.start }
-      let live = !archived && engine.connections.contains(where: sameFlow)
+      let live = !archived && engine.live.connections.contains(where: sameFlow)
       let current = connections.first(where: sameFlow) ?? item
       let resolved = finishedInspection ?? current
       ConnectionDetails(
         connection: resolved,
         active: live,
-        onCreateRule: resolved.destinationHost.isEmpty ? nil : {
+        onCreateRule: resolved.endpointHost.isEmpty ? nil : {
           inspecting = nil
-          draft = ruleForHost(resolved.destinationHost)
+          draft = ruleForHost(resolved.endpointHost)
         }
       )
       .task(id: live) {
@@ -2028,9 +2219,9 @@ private enum TrafficDimension: String, CaseIterable {
   func key(_ c: Connection) -> String {
     switch self {
     case .process: return c.process.isEmpty ? "Unknown process" : c.process
-    case .device: return c.source
-    case .host: return c.destinationHost
-    case .policy: return c.policy
+    case .device: return c.source.isEmpty ? "Unknown device" : c.source
+    case .host: return c.endpointHost
+    case .policy: return c.policy.isEmpty ? "—" : c.policy
     }
   }
 }
@@ -2062,8 +2253,8 @@ private struct TrafficInspector: View {
 
   var body: some View {
     let dark = scheme == .dark
-    let totals = engine.traffic.totals(period == "Today" ? .day : .month)
-    let summaryRows = ClientSummary.rows(engine.connections, by: dimension).filter {
+    let totals = engine.live.traffic.totals(period == "Today" ? .day : .month)
+    let summaryRows = ClientSummary.rows(engine.live.connections, by: dimension).filter {
       search.isEmpty || $0.id.localizedCaseInsensitiveContains(search)
     }.sorted(using: sortOrder)
 
@@ -2071,7 +2262,7 @@ private struct TrafficInspector: View {
       HStack(spacing: 12) {
         trafficMetricCard(title: "Upload", value: sizeText(totals.0), icon: "arrow.up.circle.fill", tint: GlassPalette.accent(dark: dark))
         trafficMetricCard(title: "Download", value: sizeText(totals.1), icon: "arrow.down.circle.fill", tint: GlassPalette.cyan(dark: dark))
-        trafficMetricCard(title: "Active Flows", value: "\(engine.connections.count)", icon: "arrow.left.arrow.right.circle.fill", tint: GlassPalette.success(dark: dark))
+        trafficMetricCard(title: "Active Flows", value: "\(engine.live.connections.count)", icon: "arrow.left.arrow.right.circle.fill", tint: GlassPalette.success(dark: dark))
         Spacer(minLength: 4)
         GlassSegmentedPill(
           options: ["Today", "Month"],
@@ -2151,7 +2342,7 @@ struct Clients: View {
   }
 
   var body: some View {
-    let clients = ClientSummary.rows(engine.connections, by: dimension).sorted(using: sortOrder)
+    let clients = ClientSummary.rows(engine.live.connections, by: dimension).sorted(using: sortOrder)
     GeometryReader { geo in
       VStack(spacing: 12) {
         Table(clients, selection: $selected, sortOrder: $sortOrder) {
@@ -2161,11 +2352,11 @@ struct Clients: View {
               .truncationMode(.middle)
               .help(row.id)
           }
-          .width(min: 220, ideal: 340)
+          .width(min: 130, ideal: 210)
           TableColumn("Active Connections", value: \.count) {
             Text("\($0.count)").monospacedDigit()
           }
-          .width(min: 110, ideal: 130)
+          .width(min: 110, ideal: 125, max: 145)
           TableColumn("Upload", value: \.upload) {
             Text(sizeText($0.upload)).monospacedDigit()
           }
@@ -2192,7 +2383,7 @@ struct Clients: View {
         if let selected {
           ConnectionBrowser(
             engine: engine,
-            connections: engine.connections.filter { dimension.key($0) == selected },
+            connections: engine.live.connections.filter { dimension.key($0) == selected },
             title: devices ? selected : displayProcessName(selected),
             onClearSelection: { self.selected = nil }
           )

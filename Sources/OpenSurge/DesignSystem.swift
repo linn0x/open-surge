@@ -146,65 +146,8 @@ struct GlassWindowBackdrop: View {
 
   var body: some View {
     let dark = scheme == .dark
-    ZStack {
-      VisualEffectBackground(material: .underWindowBackground, blendingMode: .behindWindow)
-      LinearGradient(
-        colors: dark
-          ? [
-            Color(red: 0.055, green: 0.071, blue: 0.106),
-            Color(red: 0.075, green: 0.094, blue: 0.141),
-            Color(red: 0.063, green: 0.078, blue: 0.125),
-          ]
-          : [
-            Color(red: 0.875, green: 0.906, blue: 0.957),
-            Color(red: 0.918, green: 0.937, blue: 0.969),
-            Color(red: 0.894, green: 0.910, blue: 0.961),
-          ],
-        startPoint: .topLeading,
-        endPoint: .bottomTrailing
-      )
-      .opacity(dark ? (style == .dashboard ? 0.90 : 0.86) : (style == .dashboard ? 0.78 : 0.72))
-
-      RadialGradient(
-        colors: [
-          GlassPalette.violet(dark: dark).opacity(dark ? 0.13 : 0.075),
-          .clear,
-        ],
-        center: UnitPoint(x: 0.18, y: 0.08),
-        startRadius: 20,
-        endRadius: 560
-      )
-
-      RadialGradient(
-        colors: [
-          GlassPalette.accent(dark: dark).opacity(dark ? 0.11 : 0.07),
-          .clear,
-        ],
-        center: .topTrailing,
-        startRadius: 40,
-        endRadius: 680
-      )
-
-      RadialGradient(
-        colors: [
-          GlassPalette.cyan(dark: dark).opacity(dark ? 0.09 : 0.065),
-          .clear,
-        ],
-        center: .bottomLeading,
-        startRadius: 30,
-        endRadius: 620
-      )
-
-      RadialGradient(
-        colors: [
-          GlassPalette.rose(dark: dark).opacity(dark ? 0.055 : 0.035),
-          .clear,
-        ],
-        center: UnitPoint(x: 0.88, y: 0.85),
-        startRadius: 20,
-        endRadius: 520
-      )
-    }
+    (dark ? Color(red: 0.085, green: 0.092, blue: 0.112)
+          : Color(red: 0.953, green: 0.959, blue: 0.972))
     .ignoresSafeArea()
   }
 }
@@ -226,47 +169,9 @@ struct GlassSurfaceModifier: ViewModifier {
     let dark = scheme == .dark
     let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
     content
-      .background {
-        ZStack {
-          shape.fill(material)
-          shape.fill(tint(dark: dark))
-        }
-      }
+      .background(shape.fill(tint(dark: dark)))
       .clipShape(shape)
-      .overlay {
-        ZStack {
-          if !dark && (level == .card || level == .pill) {
-            shape.strokeBorder(Color.black.opacity(0.065), lineWidth: 0.5)
-          }
-          shape.strokeBorder(
-            LinearGradient(
-              colors: [
-                Color.white.opacity(topBorderOpacity(dark: dark)),
-                Color.white.opacity(bottomBorderOpacity(dark: dark)),
-              ],
-              startPoint: .topLeading,
-              endPoint: .bottomTrailing
-            ),
-            lineWidth: 0.75
-          )
-        }
-      }
-      .shadow(
-        color: shadowColor(dark: dark),
-        radius: shadowRadius,
-        x: 0,
-        y: shadowY
-      )
-  }
-
-  private var material: Material {
-    switch level {
-    case .window: return .ultraThinMaterial
-    case .sidebar: return .ultraThinMaterial
-    case .card: return .thinMaterial
-    case .inset: return .ultraThinMaterial
-    case .pill: return .thinMaterial
-    }
+      .overlay(shape.strokeBorder(Color.primary.opacity(dark ? 0.12 : 0.09), lineWidth: 0.75))
   }
 
   private func tint(dark: Bool) -> Color {
@@ -276,7 +181,7 @@ struct GlassSurfaceModifier: ViewModifier {
     case .sidebar:
       return GlassPalette.sidebarTint(dark: dark)
     case .card:
-      return GlassPalette.cardTint(dark: dark)
+      return dark ? Color(red: 0.124, green: 0.135, blue: 0.162) : .white
     case .inset:
       return GlassPalette.insetTint(dark: dark)
     case .pill:
@@ -284,47 +189,6 @@ struct GlassSurfaceModifier: ViewModifier {
     }
   }
 
-  private func topBorderOpacity(dark: Bool) -> Double {
-    switch level {
-    case .window, .sidebar: return dark ? 0.14 : 0.45
-    case .card: return dark ? 0.20 : 0.85
-    case .inset: return dark ? 0.10 : 0.40
-    case .pill: return dark ? 0.22 : 0.82
-    }
-  }
-
-  private func bottomBorderOpacity(dark: Bool) -> Double {
-    switch level {
-    case .window, .sidebar: return dark ? 0.04 : 0.12
-    case .card: return dark ? 0.05 : 0.22
-    case .inset: return dark ? 0.03 : 0.10
-    case .pill: return dark ? 0.06 : 0.24
-    }
-  }
-
-  private func shadowColor(dark: Bool) -> Color {
-    switch level {
-    case .card: return dark ? Color.black.opacity(0.34) : Color(red: 0.12, green: 0.18, blue: 0.30).opacity(0.08)
-    case .pill: return dark ? Color.black.opacity(0.22) : Color(red: 0.12, green: 0.18, blue: 0.30).opacity(0.05)
-    default: return .clear
-    }
-  }
-
-  private var shadowRadius: CGFloat {
-    switch level {
-    case .card: return 10
-    case .pill: return 4
-    default: return 0
-    }
-  }
-
-  private var shadowY: CGFloat {
-    switch level {
-    case .card: return 4
-    case .pill: return 1
-    default: return 0
-    }
-  }
 }
 
 extension View {

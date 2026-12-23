@@ -6,7 +6,7 @@
         "NativeCore/routing.go": "3fe2d117dfd4320f7cf01a2f9ab0ff1da67a993c17a1c7d116950eb9310639f6",
         "NativeCore/runtime.go": "510d06a928014a7c896d5e90143fdf7e621f2fa7d45024e1c4d84223e4f2dd63",
         "NativeCore/controller.go": "6a2f5166f619b4dd2727a85a7ee5c05959b6abd593a1f3da83ec450d91ccee32",
-        "Sources/OpenSurge/Engine.swift": "eec433543f95324bf1e0cef45f7fbd2b8b431bec35714799f386790100e49d6a"
+        "Sources/OpenSurge/Engine.swift": "9fbe6cd443a9658ba66e2908efc341f55b3d8fada529dd7f111a918056d5905b"
       },
       "generated": 62441,
       "distinct": 19152,
@@ -102,8 +102,8 @@
         "NativeCore/outbound.go": "3572f6a244b9efa160b36b231a1241ce9ff2a0bb58752e1497c794185ba8b904",
         "NativeCore/runtime.go": "510d06a928014a7c896d5e90143fdf7e621f2fa7d45024e1c4d84223e4f2dd63",
         "NativeCore/controller.go": "6a2f5166f619b4dd2727a85a7ee5c05959b6abd593a1f3da83ec450d91ccee32",
-        "Sources/OpenSurge/Engine.swift": "eec433543f95324bf1e0cef45f7fbd2b8b431bec35714799f386790100e49d6a",
-        "Sources/OpenSurge/Debugger.swift": "ae1f012c48bf938cb59562d6906c3fbde91aa2fbb96b35bdd88beb5d62f19966"
+        "Sources/OpenSurge/Engine.swift": "9fbe6cd443a9658ba66e2908efc341f55b3d8fada529dd7f111a918056d5905b",
+        "Sources/OpenSurge/Debugger.swift": "c0e41d6eaaad17f857cfba40d298aee9910650b79a98a117339200c279bd6ff7"
       },
       "generated": 17489,
       "distinct": 2210,
@@ -188,8 +188,8 @@
     },
     "EnhancedAttribution": {
       "implementation_sha256": {
-        "Sources/OpenSurge/Engine.swift": "eec433543f95324bf1e0cef45f7fbd2b8b431bec35714799f386790100e49d6a",
-        "Sources/OpenSurge/EnhancedMode.swift": "799d8efb05c88ddfc5611227ef99c1e55835973631669152dbbefa737feabc99",
+        "Sources/OpenSurge/Engine.swift": "9fbe6cd443a9658ba66e2908efc341f55b3d8fada529dd7f111a918056d5905b",
+        "Sources/OpenSurge/EnhancedMode.swift": "14410bbf46a83636e1aea32cb560bc0c6358dfc171a16b3d480b77de7d0f88e9",
         "Sources/OpenSurgeProxyExtension/main.swift": "183e0f060025fa9e90cb20f670a9b3b551693c6dacc551255c16c492a31933c9",
         "Sources/FlowTransport/EnhancedFlowAuthentication.swift": "e7f2de8a46cced708de8af922b1130191125ba2b444ede42e878118fb0a48d87",
         "Sources/FlowTransport/SOCKSFlow.swift": "4a3fab55266bc7b89164e40d04eab5c01726c82abb225df688710a2100d2e14b",
@@ -208,7 +208,7 @@
     },
     "EnhancedFlow": {
       "implementation_sha256": {
-        "Sources/OpenSurge/EnhancedMode.swift": "799d8efb05c88ddfc5611227ef99c1e55835973631669152dbbefa737feabc99",
+        "Sources/OpenSurge/EnhancedMode.swift": "14410bbf46a83636e1aea32cb560bc0c6358dfc171a16b3d480b77de7d0f88e9",
         "Sources/OpenSurgeProxyExtension/main.swift": "183e0f060025fa9e90cb20f670a9b3b551693c6dacc551255c16c492a31933c9",
         "Sources/FlowTransport/FlowCloseState.swift": "4df86521f77a63f5c15ab67ca3666a32e7bdeac9afbe6f5be107bef7004bd6c0",
         "Sources/FlowTransport/SOCKSFlow.swift": "4a3fab55266bc7b89164e40d04eab5c01726c82abb225df688710a2100d2e14b"
@@ -254,7 +254,7 @@
     "ModuleOverlay": {
       "implementation_sha256": {
         "Sources/OpenSurge/Modules.swift": "d54fa17af88b53809ddb72320a0d83afd0b4f58577b451102beb265cfe8a952a",
-        "Sources/OpenSurge/Engine.swift": "eec433543f95324bf1e0cef45f7fbd2b8b431bec35714799f386790100e49d6a",
+        "Sources/OpenSurge/Engine.swift": "9fbe6cd443a9658ba66e2908efc341f55b3d8fada529dd7f111a918056d5905b",
         "Sources/OpenSurge/ProfileSource.swift": "1644b5dd27f8063a7cab9d3a318fb7fa2706bc640dd305eb4a555f517604f470",
         "Sources/OpenSurge/ModuleControl.swift": "b55dd06ada0af09690863f9597434298d90071e5db89e20dd4313dc6047e26fa",
         "NativeCore/module_bridge.go": "77fc0ec8d2cec3eaf83752c5ee9576d9fcfde92d6b1b22c9b927e3acf6ee3da1"
@@ -331,7 +331,7 @@
     },
     "ProfileSwitch": {
       "implementation_sha256": {
-        "Sources/OpenSurge/Engine.swift": "eec433543f95324bf1e0cef45f7fbd2b8b431bec35714799f386790100e49d6a",
+        "Sources/OpenSurge/Engine.swift": "9fbe6cd443a9658ba66e2908efc341f55b3d8fada529dd7f111a918056d5905b",
         "Sources/OpenSurge/ProfileStore.swift": "d9f21c2b6b95232c0b2699d8c3048c54f2707a4fa6a0d26e127bfdb740b66901",
         "Sources/OpenSurge/ProfileSource.swift": "1644b5dd27f8063a7cab9d3a318fb7fa2706bc640dd305eb4a555f517604f470",
         "Sources/OpenSurge/CLI.swift": "fa4cb697e31b23e78c77bef7f8c0e9fd4030eca81a1b2fcce44a9efa5450e1a0",

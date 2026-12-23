@@ -348,7 +348,7 @@ struct EnhancedModeCard: View {
             .buttonStyle(GlassButtonStyle(size: .compact))
         }
       }
-    }.frame(height: 128).sheet(isPresented: $showRoutes) {
+    }.frame(minHeight: 128).sheet(isPresented: $showRoutes) {
       SystemRoutesView(engine: engine, authorization: engine.routeAuthorization)
     }
   }

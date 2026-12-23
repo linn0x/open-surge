@@ -97,12 +97,12 @@ extension Engine {
         debugStarting = false
       case "error": error = object["Details"] as? String
       case "request":
-        transactions.insert(
+        live.transactions.insert(
           HTTPRecord(
             method: object["Method"] as? String ?? "", url: object["URL"] as? String ?? "",
             status: object["Status"] as? String ?? "", details: object["Details"] as? String ?? ""),
           at: 0)
-        if transactions.count > 250 { transactions.removeLast() }
+        if live.transactions.count > 250 { live.transactions.removeLast() }
       default: break
       }
     }

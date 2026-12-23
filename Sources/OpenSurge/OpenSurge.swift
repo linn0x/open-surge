@@ -34,6 +34,17 @@ enum Page: String, CaseIterable, Identifiable {
   }
 }
 
+@MainActor enum DockVisibility {
+  static let key = "menuBarOnly"
+
+  @discardableResult
+  static func apply(menuBarOnly: Bool, defaults: UserDefaults = .standard) -> Bool {
+    guard NSApp.setActivationPolicy(menuBarOnly ? .accessory : .regular) else { return false }
+    defaults.set(menuBarOnly, forKey: key)
+    return true
+  }
+}
+
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate {
   let engine = Engine()
   let system = SystemProxy()
@@ -46,7 +57,7 @@ enum Page: String, CaseIterable, Identifiable {
   }
 
   func applicationDidFinishLaunching(_ notification: Notification) {
-    NSApp.setActivationPolicy(.regular)
+    DockVisibility.apply(menuBarOnly: UserDefaults.standard.bool(forKey: DockVisibility.key))
     NSApp.activate(ignoringOtherApps: true)
     engine.onWillStop = { [weak self] in self?.disableSystemProxyIfNeeded() }
     engine.onUnexpectedExit = { [weak self] in self?.disableSystemProxyIfNeeded() }
@@ -57,6 +68,8 @@ enum Page: String, CaseIterable, Identifiable {
       }
     }
   }
+  func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
   func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
     if system.enabled {
       do { try system.set(false, port: engine.port) } catch {
@@ -115,6 +128,8 @@ final class TrayMenuState: ObservableObject {
 }
 
 struct Tray: View {
+  @Environment(\.dismissWindow) private var dismissWindow
+  @AppStorage(DockVisibility.key) private var menuBarOnly = false
   @State private var choosingPolicies = false
   @State private var panelAnchor = NSView()
   @StateObject private var menu: TrayMenuState
@@ -186,31 +201,40 @@ struct Tray: View {
       }
       .disabled(engine.busy)
       Divider().padding(.vertical, 3)
-      Menu {
-        ForEach(["direct", "global", "rule"], id: \.self) { mode in
-          Button {
-            closePanel()
-            Task {
-              do { try await engine.setMode(mode) } catch { engine.error = error.localizedDescription }
+      TrayCommandLabel(title: "Outbound Mode", icon: "arrow.triangle.branch", detail: modeLabel(engine.mode), hasChildren: true)
+        .overlay {
+          Menu {
+            ForEach(["direct", "global", "rule"], id: \.self) { mode in
+              Button {
+                closePanel()
+                Task {
+                  do { try await engine.setMode(mode) } catch { engine.error = error.localizedDescription }
+                }
+              } label: {
+                if engine.mode == mode { Label(modeLabel(mode), systemImage: "checkmark") }
+                else { Text(modeLabel(mode)) }
+              }
             }
           } label: {
-            if engine.mode == mode { Label(modeLabel(mode), systemImage: "checkmark") }
-            else { Text(modeLabel(mode)) }
+            Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(Rectangle())
           }
+          .menuStyle(.borderlessButton).menuIndicator(.hidden)
+          .accessibilityLabel("Outbound Mode")
         }
-      } label: {
-        TrayCommandLabel(title: "Outbound Mode", icon: "arrow.triangle.branch", detail: modeLabel(engine.mode), hasChildren: true)
-      }
-      .menuStyle(.borderlessButton).menuIndicator(.hidden).disabled(engine.busy)
-      Menu {
-        ProfileMenu(engine: engine, didSelect: closePanel)
-        Divider()
-        Button("Modules…") { open("modules") }
-        Button("Manage Profiles…") { open("profiles") }
-      } label: {
-        TrayCommandLabel(title: "Profile", icon: "doc.text", detail: engine.profileName, hasChildren: true)
-      }
-      .menuStyle(.borderlessButton).menuIndicator(.hidden)
+        .disabled(engine.busy)
+      TrayCommandLabel(title: "Profile", icon: "doc.text", detail: engine.profileName, hasChildren: true)
+        .overlay {
+          Menu {
+            ProfileMenu(engine: engine, didSelect: closePanel)
+            Divider()
+            Button("Modules…") { open("modules") }
+            Button("Manage Profiles…") { open("profiles") }
+          } label: {
+            Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(Rectangle())
+          }
+          .menuStyle(.borderlessButton).menuIndicator(.hidden)
+          .accessibilityLabel("Profile")
+        }
       Button { choosingPolicies = true } label: {
         TrayCommandLabel(title: "Proxy Groups", icon: "square.stack.3d.up", hasChildren: true)
       }
@@ -219,6 +243,18 @@ struct Tray: View {
       command("Scripts & Panels…", "curlybraces") { open("scripts") }
       command("Dashboard", "gauge.with.dots.needle.67percent") { open("dashboard") }
       Divider().padding(.vertical, 3)
+      command("Menu Bar Only", "menubar.rectangle", checked: menuBarOnly) {
+        closePanel()
+        let enable = !menuBarOnly
+        guard DockVisibility.apply(menuBarOnly: enable) else {
+          open("main")
+          engine.error = "macOS could not change Dock visibility."
+          return
+        }
+        if enable {
+          dismissWindow(id: "main")
+        }
+      }
       command("Quit Open Surge", "power") { NSApp.terminate(nil) }
     }
     .padding(8)
@@ -256,7 +292,7 @@ private struct TrayCommandLabel: View {
   var body: some View {
     HStack(spacing: 8) {
       Image(systemName: icon).frame(width: 17).foregroundStyle(.secondary)
-      Text(title).lineLimit(1)
+      Text(title).lineLimit(1).layoutPriority(1)
       Spacer(minLength: 4)
       if let detail { Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
       if checked { Image(systemName: "checkmark").foregroundStyle(Color.accentColor) }
@@ -352,7 +388,16 @@ private struct SidebarNavButton: View {
 struct MainView: View {
   @ObservedObject var engine: Engine
   @ObservedObject var system: SystemProxy
-  @State private var page = Page.activity
+  @ObservedObject private var enhanced: EnhancedModeController
+
+  init(engine: Engine, system: SystemProxy, initialPage: Page = .activity) {
+    _page = State(initialValue: initialPage)
+    self.engine = engine
+    self.system = system
+    enhanced = engine.enhanced
+  }
+
+  @State private var page: Page
   @State var editing = false
   @State private var showingWarnings = false
   @Environment(\.openWindow) var openWindow
@@ -461,21 +506,21 @@ struct MainView: View {
             .help(system.enabled ? "Disable System Proxy" : "Enable System Proxy")
 
             Button {
-              setEnhancedMode(!engine.enhanced.active, engine: engine, controller: engine.enhanced)
+              setEnhancedMode(!enhanced.active, engine: engine, controller: enhanced)
             } label: {
-              statusChip("Enhanced Mode", engine.enhanced.active)
+              statusChip("Enhanced Mode", enhanced.active)
             }
             .buttonStyle(.plain)
             .disabled(
-              !engine.enhanced.available
-                || (engine.enhanced.busy && !engine.enhanced.awaitingApproval)
+              !enhanced.available
+                || (enhanced.busy && !enhanced.awaitingApproval)
                 || engine.busy
             )
             .help(
-              engine.enhanced.available
-                ? (engine.enhanced.awaitingApproval
+              enhanced.available
+                ? (enhanced.awaitingApproval
                   ? "Open macOS Settings to approve Enhanced Mode"
-                  : (engine.enhanced.active ? "Disable Enhanced Mode" : "Enable Enhanced Mode"))
+                  : (enhanced.active ? "Disable Enhanced Mode" : "Enable Enhanced Mode"))
                 : "Developer-signed system extension required for Enhanced Mode"
             )
           } else {
@@ -743,7 +788,7 @@ struct Activity: View {
         .frame(maxWidth: .infinity)
         .frame(height: 52)
         ZStack {
-          infoTile("Outbound Mode", modeLabel(engine.mode), indicator: "chevron.up.chevron.down")
+          infoTile("Mode", modeLabel(engine.mode), indicator: "chevron.up.chevron.down")
           Menu {
             ForEach(["rule", "global", "direct"], id: \.self) { mode in
               Button {
@@ -821,26 +866,26 @@ struct Activity: View {
                 }
               }
             }.frame(width: half)
-            speed("Upload", engine.upHistory, uploadColor, gradient: [violetColor, uploadColor, accentColor])
-            speed("Download", engine.downHistory, downloadColor, gradient: [accentColor, downloadColor, successColor])
+            speed("Upload", engine.live.upHistory, uploadColor, gradient: [violetColor, uploadColor, accentColor])
+            speed("Download", engine.live.downHistory, downloadColor, gradient: [accentColor, downloadColor, successColor])
           }.frame(height: height)
           HStack(spacing: 14) {
             VStack(spacing: 14) {
               Surface {
                 VStack(alignment: .leading) {
                   HStack {
-                    smallTitle("Active connection")
+                    smallTitle("Active connections")
                     Spacer()
                     LuminousStatusDot(active: engine.running, size: 8)
                   }
-                  metric("\(engine.connections.count)")
+                  metric("\(engine.live.connections.count)")
                   Spacer()
                   HStack {
                     info(
                       "Processes",
-                      "\(Set(engine.connections.map(\.process).filter{!$0.isEmpty}).count)")
+                      "\(Set(engine.live.connections.map(\.process).filter{!$0.isEmpty}).count)")
                     Divider().frame(height: 26)
-                    info("Devices", "\(Set(engine.connections.map(\.source)).count)")
+                    info("Devices", "\(Set(engine.live.connections.map(\.source)).count)")
                   }
                 }
               }
@@ -855,7 +900,7 @@ struct Activity: View {
                       style: .compact
                     ) { $0.uppercased() }
                   }
-                  let totals = engine.traffic.totals(period == "Today" ? .day : .month)
+                  let totals = engine.live.traffic.totals(period == "Today" ? .day : .month)
                   metric(sizeText(totals.0 + totals.1))
                   Spacer()
                   HStack {
@@ -892,38 +937,35 @@ struct Activity: View {
             Surface {
               VStack(alignment: .leading, spacing: 10) {
                 smallTitle("Traffic")
-                HourlyTraffic(values: engine.traffic.today).frame(height: 66)
+                HourlyTraffic(values: engine.live.traffic.today).frame(height: 66)
                 GlassSegmentedPill(
                   options: ["Client", "Domain", "Policy"],
                   selection: $grouping,
                   style: .compact
                 ) { $0.uppercased() }
-                let totals = Dictionary(grouping: engine.connections) { c in
-                  grouping == "Client"
-                    ? (c.process.isEmpty ? c.source : c.process)
-                    : grouping == "Policy" ? c.policy : c.host
-                }.mapValues { $0.reduce(Int64(0)) { $0 + $1.upload + $1.download } }.sorted {
-                  $0.value > $1.value
-                }
+                let totals = trafficRanking()
                 if totals.isEmpty {
                   Text("No active connections").foregroundStyle(.secondary).font(.caption).padding(
                     .top, 4)
                 } else {
                   ScrollView {
-                    ForEach(totals, id: \.key) { item in
-                      let display = (grouping == "Client" && item.key.hasPrefix("/"))
-                        ? URL(fileURLWithPath: item.key).lastPathComponent
-                        : item.key
-                      HStack {
-                        Text(display).lineLimit(1)
-                        Spacer()
-                        Text(sizeText(item.value))
-                          .monospacedDigit()
-                          .foregroundStyle(.secondary)
+                    LazyVStack(spacing: 0) {
+                      ForEach(totals, id: \.key) { item in
+                        let display = (grouping == "Client" && item.key.hasPrefix("/"))
+                          ? URL(fileURLWithPath: item.key).lastPathComponent
+                          : item.key
+                        HStack {
+                          Text(display).lineLimit(1)
+                          Spacer()
+                          Text(sizeText(item.value))
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                        }
+                        .font(.callout)
+                        .padding(.vertical, 6)
+                        .help(display != item.key ? item.key : "")
+                        Divider()
                       }
-                      .font(.caption)
-                      .help(display != item.key ? item.key : "")
-                      Divider()
                     }
                   }
                 }
@@ -935,6 +977,20 @@ struct Activity: View {
       }
     }
   }
+  private func trafficRanking() -> [(key: String, value: Int64)] {
+    var totals: [String: Int64] = [:]
+    for flow in engine.live.connections {
+      let key: String
+      switch grouping {
+      case "Client": key = flow.process.isEmpty ? flow.source : flow.process
+      case "Policy": key = flow.policy
+      default: key = flow.host
+      }
+      totals[key, default: 0] += flow.upload + flow.download
+    }
+    return totals.sorted { $0.value == $1.value ? $0.key < $1.key : $0.value > $1.value }
+  }
+
   func infoTile(
     _ title: String, _ value: String, indicator: String? = nil, indicatorOpacity: Double = 1.0
   ) -> some View {
@@ -957,6 +1013,7 @@ struct Activity: View {
     .padding(.horizontal, 12)
     .frame(maxWidth: .infinity)
     .frame(height: 52)
+    .help(value)
     .glassSurface(cornerRadius: 12, level: .card)
     .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
   }

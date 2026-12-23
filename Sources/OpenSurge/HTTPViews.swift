@@ -248,7 +248,7 @@ struct HTTPTable: View {
     embedded ? (externalSearch ?? search) : search
   }
   private var records: [HTTPRecord] {
-    engine.transactions.filter { row in
+    engine.live.transactions.filter { row in
       (!failuresOnly || (Int(row.status) ?? 0) >= 400)
         && (activeSearch.isEmpty
           || [row.url, row.method, row.status, row.details].contains {
@@ -270,7 +270,7 @@ struct HTTPTable: View {
       if records.isEmpty {
         GlassEmptyState(
           icon: "viewfinder",
-          title: engine.transactions.isEmpty ? "No captured HTTP requests" : "No matching requests",
+          title: engine.live.transactions.isEmpty ? "No captured HTTP requests" : "No matching requests",
           subtitle: engine.debugPort == nil
             ? "Enable HTTP Capture to record HTTP and decrypted HTTPS traffic." : nil
         )
@@ -311,11 +311,11 @@ struct HTTPTable: View {
           .disabled(records.isEmpty)
           if !embedded {
             Button("Clear") {
-              engine.transactions = []
+              engine.live.transactions = []
               selected = nil
             }
             .buttonStyle(GlassButtonStyle())
-            .disabled(engine.transactions.isEmpty)
+            .disabled(engine.live.transactions.isEmpty)
           }
         }
       }

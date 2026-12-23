@@ -29,7 +29,7 @@ struct ProfileLibrary: View {
         HStack {
           Image(systemName: engine.profileSources[name] == nil ? "doc.text" : "globe")
             .foregroundStyle(.secondary)
-          Text(name)
+          Text(name).lineLimit(1).truncationMode(.middle).help(name)
           Spacer()
           if engine.profileName == name {
             Label("Active", systemImage: "checkmark.circle.fill")
@@ -98,9 +98,10 @@ struct ProfileLibrary: View {
         }
       }
       if !message.isEmpty {
-        Text(message)
+        ScrollView { Text(message)
           .foregroundStyle(GlassPalette.danger(dark: scheme == .dark))
-          .textSelection(.enabled)
+          .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+        }.frame(maxHeight: 74)
       }
       GlassActionBar {
         GlassIconMenu(systemImage: "plus") {

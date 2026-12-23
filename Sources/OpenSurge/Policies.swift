@@ -48,6 +48,8 @@ struct Policies: View {
   @State private var editing: ProfileEditRequest?
   @State private var testing: Set<String> = []
   @State private var selectedPolicy: String?
+  @State private var selectedGroup: String?
+  @State private var memberSearch = ""
   private var document: ProfileDocument { ProfileDocument(engine.source) }
   var body: some View {
     VStack(alignment: .leading, spacing: 14) {
@@ -82,7 +84,7 @@ struct Policies: View {
         }
         Spacer(minLength: 0)
         GlassActionBar {
-          GlassSearchField(placeholder: "Search", text: $search, height: 28)
+          GlassSearchField(placeholder: tab == .groups ? "Filter groups" : "Filter policies", text: $search, height: 28)
             .frame(minWidth: 100, maxWidth: 200)
           let addTitle = tab == .groups ? "Add Policy Group" : "Add Proxy Policy"
           Button {
@@ -98,22 +100,38 @@ struct Policies: View {
       .background(alignment: .bottom) { Divider() }
       if tab == .groups {
         let filteredGroups = groups.filter(matches)
-        ScrollView {
-          LazyVGrid(
-            columns: [GridItem(.adaptive(minimum: 250), spacing: 12)], alignment: .leading,
-            spacing: 12
-          ) {
-            ForEach(filteredGroups, id: \.self) { name in groupCard(name) }
+        let current = selectedGroup.flatMap { filteredGroups.contains($0) ? $0 : nil } ?? filteredGroups.first
+        HStack(spacing: 0) {
+          List(selection: Binding(get: { current }, set: { selectedGroup = $0 })) {
+            ForEach(filteredGroups, id: \.self) { name in
+              VStack(alignment: .leading, spacing: 4) {
+                Text(name).fontWeight(.medium).foregroundStyle(.primary)
+                if let choice = engine.groupSelections[name], !choice.isEmpty {
+                  Text(choice).font(.caption).foregroundStyle(.secondary)
+                }
+              }
+              .lineLimit(1)
+              .padding(.vertical, 5)
+              .help(name)
+              .tag(name)
+            }
           }
-        }
-        .overlay {
-          if filteredGroups.isEmpty {
+          .listStyle(.inset)
+          .scrollContentBackground(.hidden)
+          .frame(minWidth: 180, idealWidth: 230, maxWidth: 260)
+          .accessibilityLabel("Policy groups")
+          Divider()
+          if let current {
+            groupCard(current)
+          } else {
             GlassEmptyState(
               icon: "arrow.triangle.branch",
               title: groups.isEmpty ? "No policy groups" : "No matching policy groups"
-            )
+            ).frame(maxWidth: .infinity, maxHeight: .infinity)
           }
         }
+        .glassSurface(cornerRadius: 12, level: .card)
+        .onChange(of: current) { _, _ in memberSearch = "" }
       } else {
         let rows = policyRows.filter { matches($0.name) || matches($0.type) || matches($0.server) }
         Table(rows, selection: $selectedPolicy) {
@@ -172,6 +190,7 @@ struct Policies: View {
         }.disabled(engine.busy)
       }
     }
+    .onChange(of: tab) { _, _ in search = ""; memberSearch = "" }
     .sheet(item: $editing) { item in PolicyEditor(engine: engine, request: item) }
   }
 
@@ -185,12 +204,15 @@ struct Policies: View {
       Row(name: "DIRECT", type: "Direct", server: "—", entry: nil),
       Row(name: "REJECT", type: "Reject", server: "—", entry: nil),
     ]
-    let entries = document.entries.filter { $0.section == "Proxy" }
+    var entries: [String: ProfileEntry] = [:]
+    for entry in document.entries where entry.section == "Proxy" {
+      if let name = entry.assignment?.name, entries[name] == nil { entries[name] = entry }
+    }
     rows += engine.profile.policies.compactMap { policy in
       guard let name = policy["name"] as? String, let host = policy["server"] as? String else {
         return nil
       }
-      let entry = entries.first { $0.assignment?.name == name }
+      let entry = entries[name]
       let type =
         entry?.assignment?.value.components(separatedBy: ",").first ?? policy["type"] as? String
         ?? ""
@@ -209,7 +231,8 @@ struct Policies: View {
   }
   private func members(_ name: String) -> [String] {
     if name == "GLOBAL" {
-      return policyRows.map(\.name) + engine.profile.groups.compactMap { $0["name"] as? String }
+      return ["DIRECT", "REJECT"] + engine.profile.policies.compactMap { $0["name"] as? String }
+        + engine.profile.groups.compactMap { $0["name"] as? String }
     }
     return engine.profile.groups.first { $0["name"] as? String == name }?["proxies"] as? [String]
       ?? []
@@ -220,80 +243,103 @@ struct Policies: View {
     let entry = document.entries.first {
       $0.section == "Proxy Group" && $0.assignment?.name == name
     }
-    return VStack(alignment: .leading, spacing: 11) {
-        HStack {
-          Image(systemName: "arrow.triangle.branch")
-            .foregroundStyle(GlassPalette.indigo(dark: scheme == .dark))
-          Text(name).font(.headline).lineLimit(1)
-          Spacer()
-          if entry != nil || name == "GLOBAL" {
-            GlassIconMenu(systemImage: "ellipsis.circle", size: .compact) {
-              Button("Test Group") { testGroup(name) }.disabled(!mayTest(name))
-              if kind != "select", engine.running, engine.automaticOverrides[name] != nil {
-                Button("Resume Automatic Selection") { select(name, "") }
-              }
-              if let entry {
-                Button("Edit Group…") { editing = ProfileEditRequest("Proxy Group", entry: entry) }
-                Button("Remove Group") { remove(entry) }
-              }
+    let all = members(name)
+    let visible = memberSearch.isEmpty ? all : all.filter { $0.localizedCaseInsensitiveContains(memberSearch) }
+    return VStack(alignment: .leading, spacing: 10) {
+      HStack {
+        Image(systemName: "arrow.triangle.branch")
+          .foregroundStyle(GlassPalette.indigo(dark: scheme == .dark))
+        Text(name).font(.headline).lineLimit(1).help(name)
+        Spacer()
+        Button(testing.contains(name) ? "Testing…" : "Test Group") { testGroup(name) }
+          .buttonStyle(GlassButtonStyle(size: .compact))
+          .disabled(!mayTest(name))
+        if entry != nil || engine.automaticOverrides[name] != nil {
+          GlassIconMenu(systemImage: "ellipsis.circle", size: .compact) {
+            if kind != "select", engine.running, engine.automaticOverrides[name] != nil {
+              Button("Resume Automatic Selection") { select(name, "") }
+            }
+            if let entry {
+              Button("Edit Group…") { editing = ProfileEditRequest("Proxy Group", entry: entry) }
+              Button("Remove Group") { remove(entry) }
             }
           }
         }
+      }
+      HStack {
         smallTitle(kind)
-        Divider()
-        ForEach(members(name), id: \.self) { member in
-          Button {
-            select(name, member)
-          } label: {
-            HStack {
-              Image(
-                systemName: engine.groupSelections[name] == member
-                  ? "checkmark.circle.fill" : "circle"
-              )
-              .foregroundStyle(
-                engine.groupSelections[name] == member
-                  ? AnyShapeStyle(GlassPalette.accent(dark: scheme == .dark))
-                  : AnyShapeStyle(.secondary)
-              )
-              Text(member).lineLimit(1)
-              Spacer()
-              if engine.automaticOverrides[name] == member {
-                Image(systemName: "pin.fill").help("Temporarily pinned to this group")
+        Text("\(all.count) members").font(.caption).foregroundStyle(.secondary).monospacedDigit()
+        Spacer()
+        GlassSearchField(placeholder: "Find a node", text: $memberSearch, height: 26)
+          .frame(maxWidth: 200)
+      }
+      Divider()
+      ScrollView {
+        LazyVStack(spacing: 2) {
+          ForEach(visible, id: \.self) { member in
+            Button {
+              select(name, member)
+            } label: {
+              HStack {
+                Image(
+                  systemName: engine.groupSelections[name] == member
+                    ? "checkmark.circle.fill" : "circle"
+                )
+                .foregroundStyle(
+                  engine.groupSelections[name] == member
+                    ? AnyShapeStyle(GlassPalette.accent(dark: scheme == .dark))
+                    : AnyShapeStyle(.secondary)
+                )
+                Text(member).lineLimit(1)
+                Spacer()
+                if engine.automaticOverrides[name] == member {
+                  Image(systemName: "pin.fill").help("Temporarily pinned to this group")
+                }
+                if kind != "select", engine.avoidedPolicies.contains(member) {
+                  Text("Avoided").font(.caption).foregroundStyle(.secondary)
+                }
+                if let delay = engine.policyLatencies[member] {
+                  Text(delay).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                }
               }
-              if kind != "select", engine.avoidedPolicies.contains(member) {
-                Text("Avoided").font(.caption).foregroundStyle(.secondary)
-              }
-              if let delay = engine.policyLatencies[member] {
-                Text(delay).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-              }
-            }.contentShape(Rectangle())
-          }
-          .buttonStyle(.plain)
-          .help(kind == "select" ? "Select this policy" : "Temporarily pin this group to this policy")
-          .contextMenu {
-            Button("Test Policy") { test(member) }.disabled(!mayTest(member))
-            if kind != "select" {
-              Divider()
-              Button("Pin Temporarily") { select(name, member) }
-              if engine.automaticOverrides[name] != nil {
-                Button("Resume Automatic Selection") { select(name, "") }
-              }
-              let avoided = engine.avoidedPolicies.contains(member)
-              Button(avoided ? "Stop Avoiding in Automatic Groups" : "Avoid in Automatic Groups") {
-                Task {
-                  do { try await engine.setAvoidance(member, avoided: !avoided) }
-                  catch { engine.error = error.localizedDescription }
+              .padding(.horizontal, 10)
+              .frame(height: 34)
+              .background(engine.groupSelections[name] == member ? Color.accentColor.opacity(0.11) : .clear,
+                          in: RoundedRectangle(cornerRadius: 7))
+              .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(kind == "select" ? "Select \(member)" : "Temporarily pin \(member)")
+            .contextMenu {
+              Button("Test Policy") { test(member) }.disabled(!mayTest(member))
+              if kind != "select" {
+                Divider()
+                Button("Pin Temporarily") { select(name, member) }
+                if engine.automaticOverrides[name] != nil {
+                  Button("Resume Automatic Selection") { select(name, "") }
+                }
+                let avoided = engine.avoidedPolicies.contains(member)
+                Button(avoided ? "Stop Avoiding in Automatic Groups" : "Avoid in Automatic Groups") {
+                  Task {
+                    do { try await engine.setAvoidance(member, avoided: !avoided) }
+                    catch { engine.error = error.localizedDescription }
+                  }
                 }
               }
             }
+            .disabled(!engine.running || engine.busy)
           }
-          .disabled(!engine.running || engine.busy)
         }
       }
-      .padding(16)
-      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-      .glassSurface(cornerRadius: 14, level: .card)
-      .frame(maxWidth: .infinity, alignment: .topLeading)
+      .id(name)
+      .overlay {
+        if visible.isEmpty {
+          GlassEmptyState(icon: "magnifyingglass", title: all.isEmpty ? "No members" : "No matching nodes")
+        }
+      }
+    }
+    .padding(16)
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
   }
   private func testGroup(_ name: String) {
     guard mayTest(name) else { return }

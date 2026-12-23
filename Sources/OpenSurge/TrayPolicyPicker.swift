@@ -44,10 +44,11 @@ struct TrayPolicyPicker: View {
             }
             .lineLimit(1)
             .padding(.vertical, 3)
+            .help(item.name)
             .tag(item.name)
           }
         }
-        .listStyle(.sidebar)
+        .listStyle(.inset)
         .scrollContentBackground(.hidden)
         .accessibilityLabel("Proxy groups")
       }
@@ -130,7 +131,7 @@ private struct TrayPolicyMembers: View {
             .font(.callout).foregroundStyle(.secondary)
         } else if group.isAutomatic {
           Text(pinned == nil ? "Automatic · Choose a policy to pin it temporarily." : "Temporarily pinned to \(pinned ?? "")")
-            .font(.callout).foregroundStyle(.secondary)
+            .font(.callout).foregroundStyle(.secondary).lineLimit(2).help(pinned ?? "Automatic")
         } else {
           Text(current ?? "Manual selection")
             .font(.callout).foregroundStyle(.secondary).lineLimit(1)

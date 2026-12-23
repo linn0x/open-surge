@@ -1,3 +1,4 @@
+import Observation
 import UserNotifications
 import AppKit
 import Darwin
@@ -5,7 +6,7 @@ import Foundation
 import Network
 
 struct Connection: Identifiable {
-  let id, host, process, source, policy, rule, network: String
+  let id, host, endpointHost, process, source, policy, rule, network: String
   let start, end, status, failure, sourcePort, destinationIP, inboundType: String
   let upload, download: Int64
   init(_ json: [String: Any]) {
@@ -13,6 +14,7 @@ struct Connection: Identifiable {
     id = json["id"] as? String ?? ""
     let domain = m["host"] as? String ?? ""
     let address = domain.isEmpty ? (m["destinationIP"] as? String ?? "") : domain
+    endpointHost = address.trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
     host = address + ":" + (m["destinationPort"] as? String ?? "")
     start = json["start"] as? String ?? ""
     end = json["end"] as? String ?? ""
@@ -30,11 +32,6 @@ struct Connection: Identifiable {
     upload = json["upload"] as? Int64 ?? 0
     download = json["download"] as? Int64 ?? 0
   }
-
-  var endpointHost: String {
-    guard let end = host.lastIndex(of: ":") else { return host }
-    return String(host[..<end]).trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
-  }
 }
 struct Entry: Identifiable {
   let id = UUID()
@@ -51,9 +48,26 @@ func sizeText(_ n: Int64) -> String {
 private struct ControllerRejection: LocalizedError {
   let errorDescription: String?
 }
+// SwiftUI observes individual high-frequency values only where they are displayed.
+@MainActor @Observable final class LiveActivity {
+  var entries: [Entry] = []
+  var captures: [Entry] = []
+  var connections: [Connection] = []
+  var hits: [Int: Int] = [:]
+  var upload: Int64 = 0
+  var download: Int64 = 0
+  var upHistory: [Int64] = []
+  var downHistory: [Int64] = []
+  var traffic: TrafficHistory
+  var transactions: [HTTPRecord] = []
+
+  init(folder: URL) { traffic = TrafficHistory(folder: folder) }
+}
+
 @MainActor final class Engine: ObservableObject {
   let routeAuthorization = SystemRouteAuthorization()
   let enhanced = EnhancedModeController()
+  let live: LiveActivity
   @Published var running = false
   @Published var busy = false
   @Published var error: String?
@@ -78,32 +92,22 @@ private struct ControllerRejection: LocalizedError {
   let profiles: ProfileStore
   @Published private(set) var port: Int
   @Published private(set) var mode: String
-  @Published var entries: [Entry] = []
   @Published var captureEnabled = true
-  @Published var captures: [Entry] = []
-  @Published var connections: [Connection] = []
   @Published var automaticOverrides: [String: String] = [:]
   @Published var avoidedPolicies: Set<String> = []
   @Published var groupSelections: [String: String] = [:]
   @Published var policyLatencies: [String: String] = [:]
   @Published private(set) var profileWarnings: [String] = []
-  @Published var hits: [Int: Int] = [:]
-  @Published var upload: Int64 = 0
-  @Published var download: Int64 = 0
-  @Published var upHistory: [Int64] = []
-  @Published var downHistory: [Int64] = []
   @Published var network = "Offline"
   @Published var latency: Int?
   @Published var probing = false
   @Published var externalAddress = "—"
   @Published var lookingUpAddress = false
-  @Published var traffic: TrafficHistory
   var onWillStop: (() -> Void)?
   var onUnexpectedExit: (() -> Void)?
   var debugListenerID: String?
   @Published var debugPort: Int?
   @Published var debugStarting = false
-  @Published var transactions: [HTTPRecord] = []
   var debugTask: Process?
   var debugInput: Pipe?
   var debugBytes = Data()
@@ -144,7 +148,7 @@ private struct ControllerRejection: LocalizedError {
       profileDirectory
       ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
       .appendingPathComponent("Open Surge", isDirectory: true)
-    traffic = TrafficHistory(folder: folder)
+    live = LiveActivity(folder: folder)
     let store = ProfileStore(directory: folder)
     subscriptions = ProfileSubscriptions(folder: folder, binary: helperDirectory.appendingPathComponent("open-surge-core"), download: subscriptionDownload ?? RemoteProfile.downloadSubscription)
     profiles = store
@@ -239,6 +243,11 @@ private struct ControllerRejection: LocalizedError {
            timeout: TimeInterval? = nil) async throws
     -> [String: Any]
   {
+    try await request(path, method: method, body: body, timeout: timeout) { $0 }
+  }
+
+  private func request<T>(_ path: String, method: String = "GET", body: [String: Any]? = nil,
+                          timeout: TimeInterval? = nil, decode: @Sendable ([String: Any]) throws -> T) async throws -> T {
     guard let url = URL(string: "http://127.0.0.1:\(controller)" + path) else {
       throw AppError("Invalid API path.")
     }
@@ -254,7 +263,14 @@ private struct ControllerRejection: LocalizedError {
       req.httpBody = try JSONSerialization.data(withJSONObject: body)
     }
     let (data, response) = try await session.data(for: req)
+    let result = try await Self.decodeResponse(data, response: response, decode: decode)
     try checkGeneration(generation)
+    return result
+  }
+
+  nonisolated private static func decodeResponse<T>(_ data: Data, response: URLResponse,
+                                                    decode: @Sendable ([String: Any]) throws -> T) async throws -> T {
+    try Task.checkCancellation()
     let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
     guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
       let message = object["message"] as? String ?? "The engine rejected the request."
@@ -263,7 +279,7 @@ private struct ControllerRejection: LocalizedError {
       }
       throw AppError(message)
     }
-    return object
+    return try decode(object)
   }
   private func checkGeneration(_ expected: UUID) throws {
     guard generation == expected else {
@@ -273,15 +289,16 @@ private struct ControllerRejection: LocalizedError {
 
   func recentHistory(after cursor: String) async throws -> (cursor: String, rows: [Connection]?) {
     let encoded = cursor.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
-    let info = try await api("/history?cursor=" + encoded)
-    let next = info["cursor"] as? String ?? ""
-    if !cursor.isEmpty, next == cursor, info["unchanged"] as? Bool == true {
-      return (next, nil)
+    return try await request("/history?cursor=" + encoded) { info in
+      let next = info["cursor"] as? String ?? ""
+      if !cursor.isEmpty, next == cursor, info["unchanged"] as? Bool == true {
+        return (next, nil)
+      }
+      guard let rows = info["connections"] as? [[String: Any]] else {
+        throw AppError("Invalid connection history response.")
+      }
+      return (next, rows.map(Connection.init))
     }
-    guard let rows = info["connections"] as? [[String: Any]] else {
-      throw AppError("Invalid connection history response.")
-    }
-    return (next, rows.map(Connection.init))
   }
   private func invalidateSession() {
     generation = UUID()
@@ -454,7 +471,7 @@ private struct ControllerRejection: LocalizedError {
     enhancedFlowToken = nil
     invalidateSession()
     stopDebugger()
-    traffic.flush()
+    live.traffic.flush()
     timer?.cancel()
     timer = nil
     try? lifePipe?.fileHandleForWriting.close()
@@ -467,10 +484,10 @@ private struct ControllerRejection: LocalizedError {
     latency = nil
     externalAddress = "—"
     status = "Engine stopped"
-    connections = []
+    live.connections = []
     lastSample = nil
-    upHistory = []
-    downHistory = []
+    live.upHistory = []
+    live.downHistory = []
   }
 
   func refreshProfileNames() {
@@ -610,7 +627,7 @@ private struct ControllerRejection: LocalizedError {
     scheduleSubscriptionRefresh()
     profileWarnings = candidate.warnings
     policyLatencies = [:]
-    hits = [:]
+    live.hits = [:]
     if running { await loadGroups() }
     if needsDebugRestart { await restartDebugger() }
   }
@@ -828,11 +845,11 @@ private struct ControllerRejection: LocalizedError {
     await loadGroups()
   }
   func resetRuleCounters() {
-    guard running else { hits = [:]; return }
+    guard running else { live.hits = [:]; return }
     Task {
       do {
         _ = try await api("/rules/reset", method: "POST")
-        hits = [:]
+        live.hits = [:]
       } catch { self.error = error.localizedDescription }
     }
   }
@@ -904,15 +921,22 @@ private struct ControllerRejection: LocalizedError {
     guard let result = try? await api("/proxies"),
       let proxies = result["proxies"] as? [String: [String: Any]]
     else { return }
-    groupSelections = proxies.compactMapValues { $0["now"] as? String }
-    automaticOverrides = proxies.compactMapValues { fields in
+    let selections = proxies.compactMapValues { $0["now"] as? String }
+    if selections != groupSelections { groupSelections = selections }
+    let overrides: [String: String] = proxies.compactMapValues { fields in
       guard let name = fields["pinned"] as? String, !name.isEmpty else { return nil }
       return name
     }
-    avoidedPolicies = Set(proxies.keys.filter { proxies[$0]?["avoided"] as? Bool == true })
+    if overrides != automaticOverrides { automaticOverrides = overrides }
+    let avoided = Set(proxies.keys.filter { proxies[$0]?["avoided"] as? Bool == true })
+    if avoided != avoidedPolicies { avoidedPolicies = avoided }
   }
   private func sample() async {
-    guard let info = try? await api("/connections"), running, !Task.isCancelled else { return }
+    guard let (info, rows) = try? await request("/connections", decode: { response in
+      var metadata = response
+      let connections = metadata.removeValue(forKey: "connections") as? [[String: Any]] ?? []
+      return (metadata, connections.map(Connection.init))
+    }), running, !Task.isCancelled else { return }
     for item in info["scriptNotices"] as? [[String: Any]] ?? [] {
       guard let id = item["id"] as? Int, id > noticeID else { continue }
       noticeID = id
@@ -932,24 +956,24 @@ private struct ControllerRejection: LocalizedError {
       mode = current
       defaults.set(current, forKey: "outboundMode")
     }
-    if let choices = info["selections"] as? [String: String] { groupSelections = choices }
+    if let choices = info["selections"] as? [String: String], choices != groupSelections { groupSelections = choices }
     if !busy, let counts = info["ruleHits"] as? [Int] {
       let active = profile.rules.filter { $0.enabled }
       if active.count == counts.count {
-        hits = Dictionary(uniqueKeysWithValues: zip(active, counts).map { ($0.0.id, $0.1) })
+        live.hits = Dictionary(uniqueKeysWithValues: zip(active, counts).map { ($0.0.id, $0.1) })
       }
     }
-    connections = (info["connections"] as? [[String: Any]] ?? []).map(Connection.init)
-    upload = info["uploadTotal"] as? Int64 ?? 0
-    download = info["downloadTotal"] as? Int64 ?? 0
+    live.connections = rows
+    live.upload = info["uploadTotal"] as? Int64 ?? 0
+    live.download = info["downloadTotal"] as? Int64 ?? 0
     let now = Date()
     if let (previous, u, d) = lastSample {
-      traffic.record(up: max(0, upload - u), down: max(0, download - d), at: now)
+      live.traffic.record(up: max(0, live.upload - u), down: max(0, live.download - d), at: now)
       let dt = max(0.01, now.timeIntervalSince(previous))
-      upHistory = Array((upHistory + [Int64(Double(max(0, upload - u)) / dt)]).suffix(60))
-      downHistory = Array((downHistory + [Int64(Double(max(0, download - d)) / dt)]).suffix(60))
+      live.upHistory = Array((live.upHistory + [Int64(Double(max(0, live.upload - u)) / dt)]).suffix(60))
+      live.downHistory = Array((live.downHistory + [Int64(Double(max(0, live.download - d)) / dt)]).suffix(60))
     }
-    lastSample = (now, upload, download)
+    lastSample = (now, live.upload, live.download)
   }
   private func readLog(_ data: Data) {
     remainder.append(data)
@@ -970,12 +994,12 @@ private struct ControllerRejection: LocalizedError {
       }
     }
     if !newEntries.isEmpty {
-      entries.insert(contentsOf: newEntries.reversed(), at: 0)
-      if entries.count > 600 { entries.removeLast(entries.count - 600) }
+      live.entries.insert(contentsOf: newEntries.reversed(), at: 0)
+      if live.entries.count > 600 { live.entries.removeLast(live.entries.count - 600) }
     }
     if !newCaptures.isEmpty {
-      captures.insert(contentsOf: newCaptures.reversed(), at: 0)
-      if captures.count > 500 { captures.removeLast(captures.count - 500) }
+      live.captures.insert(contentsOf: newCaptures.reversed(), at: 0)
+      if live.captures.count > 500 { live.captures.removeLast(live.captures.count - 500) }
     }
   }
   func lookupExternalAddress(reportError: Bool = true) async {
