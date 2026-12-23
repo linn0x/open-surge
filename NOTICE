@@ -1,0 +1,24 @@
+Open Surge for Mac
+SPDX-License-Identifier: GPL-3.0-or-later
+
+The original code of Open Surge, including the original code distributed
+in v0.4.1 (build 18), is free software. You can redistribute it and/or
+modify it under the terms of the GNU General Public License as published
+by the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+Open Surge is distributed in the hope that it will be useful, but WITHOUT
+ANY WARRANTY, without even the implied warranty of MERCHANTABILITY or
+FITNESS FOR A PARTICULAR PURPOSE. See LICENSE for the complete terms.
+
+Source and build scripts: https://github.com/linn0x/open-surge
+For release source, select the tag matching the application version at
+https://github.com/linn0x/open-surge/releases and download the source
+archive. See README.md for build instructions.
+
+Third-party software and data retain their respective licenses and
+copyright notices. See NativeCore/third_party/quic-go/LICENSE,
+SnellAdapter/README.md, SnellAdapter/COPYING and Resources/GeoIP/NOTICE.txt
+in the repository. In application bundles, see Contents/Resources/Licenses
+and Contents/Resources/GeoIP/NOTICE.txt. Builds with the Snell adapter
+include Contents/Resources/snell-adapter-source.tar.gz.

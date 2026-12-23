@@ -2,6 +2,10 @@
 
 Open Surge 0.4.1 是原生 macOS 网络工具，界面以 Surge Mac 6.12.0（12900）为参照。SwiftUI 和 AppKit 提供桌面界面，随包的 open-surge-core 从本仓库 Go 源码编译，独立负责代理入口、规则求值、策略选择、连接管理和控制 API。加密协议复用各自的协议库。显式代理和自管网络功能可独立运行。使用原厂 Ponte 云端身份时需要本机运行已配对的原版 Surge。
 
+## 许可证
+
+Open Surge 的自有代码（包括 v0.4.1）按 [GNU GPL 第 3 版或任何后续版本](LICENSE)（`GPL-3.0-or-later`）授权，不提供担保。第三方组件和数据保留各自的许可证与版权声明，详见 [NOTICE](NOTICE)。可在 [Releases](https://github.com/linn0x/open-surge/releases) 下载对应版本的源码及构建脚本。
+
 ## 打开与试用
 
 在 [GitHub Releases](https://github.com/linn0x/open-surge/releases/latest) 下载 Apple Silicon 版 DMG，要求 macOS 14 或更高版本。将 Open Surge 拖入「应用程序」后再打开。Open Surge 是独立项目，与 Surge 官方无隶属关系。

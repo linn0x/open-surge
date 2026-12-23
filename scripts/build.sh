@@ -79,6 +79,8 @@ if [[ ${OPEN_SURGE_SNELL_ADAPTER:-1} == 1 ]]; then
 fi
 swift scripts/Icon.swift "$stage/AppIcon.iconset"
 iconutil -c icns "$stage/AppIcon.iconset" -o "$app/Contents/Resources/AppIcon.icns"
+mkdir -p "$app/Contents/Resources/Licenses/OpenSurge"
+cp LICENSE NOTICE "$app/Contents/Resources/Licenses/OpenSurge/"
 cp AppInfo.plist "$app/Contents/Info.plist"
 if [[ -n "${OPEN_SURGE_SIGN_IDENTITY:-}" ]]; then
   swift build -c release --product OpenSurgeProxyHelper
