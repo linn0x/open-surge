@@ -1,6 +1,6 @@
 # Open Surge for Mac
 
-在 macOS 菜单栏切换代理，在 Dashboard 查看每条连接命中的规则和实际出口。支持订阅导入、增强模式、HTTP 调试和只读 MCP 接入。
+在 macOS 菜单栏切换代理，在 Dashboard 查看每条连接命中的规则和实际出口。支持订阅导入、增强模式、HTTP 调试，也支持 Agent 通过 [CLI 和 MCP](#agent-友好) 排查网络问题。
 
 **[下载最新版 DMG](https://github.com/linn0x/open-surge/releases/latest)** · Apple Silicon · macOS 14+ · Developer ID 签名与 Apple 公证
 
@@ -34,6 +34,21 @@
 </picture>
 
 所有截图均使用模拟配置与流量。分享自己的截图或日志前，请隐藏订阅链接、密钥和访问记录。
+
+## Agent 友好
+
+> “帮我查一下 example.com 为什么走了直连，先别改配置。”
+
+Agent 可以通过 MCP 对照当前规则与最近一次匹配的连接，列出命中的规则、策略组和实际出口。缺少 IP 或需要执行脚本时，路由预览会返回 `incomplete`，提示 Agent 还需要哪些信息。
+
+在 **CLI & MCP → Read Only → Copy MCP Config** 复制配置，粘贴到支持 MCP 的客户端并重新连接。只读工具可查看域名、进程和路由记录。切换节点、测速、读取日志或修改配置需要 **Full Control**，仅向可信客户端开放。
+
+安装 CLI 并启动代理后，Agent 也可以运行以下命令，直接读取 JSON 结果。
+
+```sh
+surge-cli rule explain example.com --json
+surge-cli conn list --recent --filter example.com --limit 5 --json
+```
 
 ## 文档
 
