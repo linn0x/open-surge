@@ -332,16 +332,16 @@ private struct SidebarNavButton: View {
 
   var body: some View {
     let dark = scheme == .dark
-    let accent = GlassPalette.accent(dark: dark)
-    let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+    let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
     Button(action: action) {
       HStack(spacing: 9) {
         Image(systemName: icon)
           .font(.system(size: 14, weight: .medium))
-          .foregroundStyle(selected ? accent : .secondary)
+          .foregroundStyle(selected ? Color.white : .secondary)
           .frame(width: 16)
         Text(title)
           .font(.system(size: 13, weight: selected ? .semibold : .medium))
+          .foregroundStyle(selected ? Color.white : Color.primary)
           .lineLimit(1)
         Spacer()
         if let trailingIcon {
@@ -354,20 +354,16 @@ private struct SidebarNavButton: View {
       .frame(height: 34)
       .background {
         if selected {
-          ZStack {
-            shape.fill(.ultraThinMaterial)
-            shape.fill(accent.opacity(dark ? 0.24 : 0.13))
-          }
+          shape.fill(LinearGradient(
+            colors: [Color(red: 0.26, green: 0.36, blue: 0.90), Color(red: 0.10, green: 0.42, blue: 0.86)],
+            startPoint: .leading, endPoint: .trailing))
         } else if hovered {
-          ZStack {
-            shape.fill(dark ? Color.white.opacity(0.08) : Color.white.opacity(0.42))
-            shape.fill(.ultraThinMaterial.opacity(0.35))
-          }
+          shape.fill(Color.white.opacity(dark ? 0.10 : 0.46))
         }
       }
       .overlay {
         if selected {
-          shape.strokeBorder(accent.opacity(dark ? 0.35 : 0.25), lineWidth: 0.75)
+          shape.strokeBorder(.white.opacity(0.28), lineWidth: 1)
         } else if hovered {
           shape.strokeBorder(
             dark ? Color.white.opacity(0.10) : Color.black.opacity(0.06),
@@ -381,6 +377,7 @@ private struct SidebarNavButton: View {
     .buttonStyle(.plain)
     .animation(.easeOut(duration: 0.12), value: hovered)
     .onHover { hovered = $0 }
+    .accessibilityAddTraits(selected ? .isSelected : [])
     .help(title)
   }
 }
@@ -450,24 +447,14 @@ struct MainView: View {
           openWindow(id: "dashboard")
         }
       }
-      .padding(.top, 53)
-      .padding(.horizontal, 10)
-      .padding(.bottom, 12)
-      .frame(width: 214)
+      .padding(.top, 45)
+      .padding(.horizontal, 9)
+      .padding(.bottom, 10)
+      .frame(width: 206)
       .frame(maxHeight: .infinity, alignment: .topLeading)
-      .background {
-        ZStack {
-          VisualEffectBackground(material: .sidebar, blendingMode: .behindWindow)
-          GlassPalette.sidebarTint(dark: scheme == .dark)
-        }
-        .ignoresSafeArea()
-      }
-      .overlay(alignment: .trailing) {
-        Rectangle()
-          .fill(scheme == .dark ? Color.white.opacity(0.10) : Color.black.opacity(0.08))
-          .frame(width: 0.75)
-          .ignoresSafeArea()
-      }
+      .background { GlassSidebarBackdrop(radius: 22) }
+      .padding(.leading, 8)
+      .padding(.vertical, 8)
       VStack(alignment: .leading, spacing: 0) {
         HStack(spacing: 8) {
           if page == .activity {
@@ -481,7 +468,7 @@ struct MainView: View {
               }
             } label: {
               Label(
-                engine.running ? "INFO   " + engine.status : engine.status,
+                engine.status,
                 systemImage: "circle.fill"
               )
               .labelStyle(StatusStyle(active: engine.running))
@@ -531,7 +518,7 @@ struct MainView: View {
           }
         }.frame(height: 23)
         HStack {
-          Text(page.rawValue).font(.system(size: 28, weight: .bold))
+          Text(page.rawValue).font(.system(size: 28, weight: .bold, design: .rounded))
           if page == .policy {
             Spacer()
             PolicyHeaderActions(engine: engine, edit: { editing = true })
@@ -744,10 +731,10 @@ struct MiniGraph: View {
   }
 }
 func smallTitle(_ text: String) -> some View {
-  Text(text.uppercased()).font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
+  Text(text.uppercased()).font(.system(size: 11, weight: .semibold)).tracking(0.25).foregroundStyle(.secondary)
 }
 func metric(_ text: String) -> some View {
-  Text(text).font(.system(size: 30, weight: .semibold)).monospacedDigit().lineLimit(1)
+  Text(text).font(.system(size: 30, weight: .semibold, design: .rounded)).monospacedDigit().lineLimit(1)
     .minimumScaleFactor(0.6)
 }
 

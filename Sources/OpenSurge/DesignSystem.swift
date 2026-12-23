@@ -1,48 +1,17 @@
 import AppKit
 import SwiftUI
 
-struct VisualEffectBackground: NSViewRepresentable {
-  var material: NSVisualEffectView.Material = .underWindowBackground
-  var blendingMode: NSVisualEffectView.BlendingMode = .behindWindow
-  var state: NSVisualEffectView.State = .followsWindowActiveState
-
-  func makeNSView(context: Context) -> NSVisualEffectView {
-    let view = NSVisualEffectView()
-    view.material = material
-    view.blendingMode = blendingMode
-    view.state = state
-    view.isEmphasized = false
-    return view
-  }
-
-  func updateNSView(_ view: NSVisualEffectView, context: Context) {
-    if view.material != material { view.material = material }
-    if view.blendingMode != blendingMode { view.blendingMode = blendingMode }
-    if view.state != state { view.state = state }
-  }
-}
-
 struct WindowGlassConfigurator: NSViewRepresentable {
-  func makeNSView(context: Context) -> NSView {
-    let view = NSView(frame: .zero)
-    DispatchQueue.main.async { [weak view] in
-      configure(view?.window)
-    }
-    return view
-  }
-
-  func updateNSView(_ view: NSView, context: Context) {
-    DispatchQueue.main.async { [weak view] in
-      configure(view?.window)
+  final class WindowAnchor: NSView {
+    override func viewDidMoveToWindow() {
+      super.viewDidMoveToWindow()
+      guard let window, window.styleMask.contains(.titled) else { return }
+      window.titlebarAppearsTransparent = true
     }
   }
 
-  private func configure(_ window: NSWindow?) {
-    guard let window, window.styleMask.contains(.titled) else { return }
-    if window.isOpaque { window.isOpaque = false }
-    if window.backgroundColor != .clear { window.backgroundColor = .clear }
-    if !window.titlebarAppearsTransparent { window.titlebarAppearsTransparent = true }
-  }
+  func makeNSView(context: Context) -> WindowAnchor { WindowAnchor() }
+  func updateNSView(_ view: WindowAnchor, context: Context) {}
 }
 
 enum GlassRadius {
@@ -122,12 +91,6 @@ enum GlassPalette {
       : Color(red: 0.84, green: 0.88, blue: 0.94).opacity(0.50)
   }
 
-  static func cardTint(dark: Bool) -> Color {
-    dark
-      ? Color(red: 0.13, green: 0.16, blue: 0.22).opacity(0.62)
-      : Color.white.opacity(0.78)
-  }
-
   static func insetTint(dark: Bool) -> Color {
     dark
       ? Color(red: 0.06, green: 0.08, blue: 0.12).opacity(0.55)
@@ -144,11 +107,62 @@ struct GlassWindowBackdrop: View {
   @Environment(\.colorScheme) private var scheme
   var style: Style = .main
 
+  @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+  @Environment(\.colorSchemeContrast) private var contrast
+
   var body: some View {
     let dark = scheme == .dark
-    (dark ? Color(red: 0.085, green: 0.092, blue: 0.112)
-          : Color(red: 0.953, green: 0.959, blue: 0.972))
+    let solid = reduceTransparency || contrast == .increased
+    let base = dark ? Color(red: 0.07, green: 0.093, blue: 0.15)
+                    : Color(red: 0.89, green: 0.924, blue: 0.977)
+    ZStack {
+      if solid {
+        Color(nsColor: .windowBackgroundColor)
+      } else {
+        // A stable backdrop keeps text readable independent of the desktop wallpaper.
+        base
+        LinearGradient(
+          colors: [GlassPalette.indigo(dark: dark).opacity(0.30),
+                   .clear, GlassPalette.cyan(dark: dark).opacity(0.18)],
+          startPoint: .topLeading, endPoint: .bottomTrailing)
+        RadialGradient(colors: [GlassPalette.cyan(dark: dark).opacity(dark ? 0.14 : 0.20), .clear],
+                       center: .topTrailing, startRadius: 0, endRadius: style == .main ? 470 : 320)
+      }
+    }
     .ignoresSafeArea()
+    .allowsHitTesting(false)
+  }
+}
+
+struct GlassSidebarBackdrop: View {
+  @Environment(\.colorScheme) private var scheme
+  @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+  @Environment(\.colorSchemeContrast) private var contrast
+  let radius: CGFloat
+
+  var body: some View {
+    let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+    let dark = scheme == .dark
+    Group {
+      if reduceTransparency || contrast == .increased {
+        shape.fill(Color(nsColor: .controlBackgroundColor))
+          .overlay(shape.strokeBorder(.primary.opacity(0.26)))
+      } else {
+        #if compiler(>=6.2)
+        if #available(macOS 26.0, *) {
+          shape.fill(dark ? Color.black.opacity(0.18) : Color.white.opacity(0.33))
+            .glassEffect(.regular, in: shape)
+            .overlay(shape.strokeBorder(.white.opacity(dark ? 0.16 : 0.56), lineWidth: 0.8))
+        } else {
+          shape.fill(.regularMaterial)
+        }
+        #else
+        shape.fill(.regularMaterial)
+        #endif
+      }
+    }
+    .allowsHitTesting(false)
+    .accessibilityHidden(true)
   }
 }
 
@@ -165,13 +179,39 @@ struct GlassSurfaceModifier: ViewModifier {
   let cornerRadius: CGFloat
   let level: GlassSurfaceLevel
 
+  @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+  @Environment(\.colorSchemeContrast) private var contrast
+
   func body(content: Content) -> some View {
     let dark = scheme == .dark
+    let solid = reduceTransparency || contrast == .increased
     let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+    let fill = solid ? Color(nsColor: level == .inset ? .windowBackgroundColor : .controlBackgroundColor)
+                     : tint(dark: dark)
     content
-      .background(shape.fill(tint(dark: dark)))
       .clipShape(shape)
-      .overlay(shape.strokeBorder(Color.primary.opacity(dark ? 0.12 : 0.09), lineWidth: 0.75))
+      .background {
+        if level == .card && !solid {
+          shape.fill(LinearGradient(colors: [fill, fill.opacity(0.77)],
+                                    startPoint: .topLeading, endPoint: .bottomTrailing))
+            .shadow(color: Color(red: 0.08, green: 0.14, blue: 0.3).opacity(dark ? 0 : 0.07),
+                    radius: 7, y: 3)
+        } else {
+          shape.fill(fill)
+        }
+      }
+      .overlay {
+        if solid {
+          shape.strokeBorder(.primary.opacity(0.28), lineWidth: 1)
+        } else {
+          shape.strokeBorder(
+            LinearGradient(colors: [.white.opacity(dark ? 0.28 : 0.94),
+                                    .white.opacity(dark ? 0.07 : 0.46),
+                                    .primary.opacity(dark ? 0.13 : 0.09)],
+                           startPoint: .topLeading, endPoint: .bottomTrailing),
+            lineWidth: 1)
+        }
+      }
   }
 
   private func tint(dark: Bool) -> Color {
@@ -181,7 +221,7 @@ struct GlassSurfaceModifier: ViewModifier {
     case .sidebar:
       return GlassPalette.sidebarTint(dark: dark)
     case .card:
-      return dark ? Color(red: 0.124, green: 0.135, blue: 0.162) : .white
+      return dark ? Color(red: 0.18, green: 0.215, blue: 0.29).opacity(0.74) : .white.opacity(0.80)
     case .inset:
       return GlassPalette.insetTint(dark: dark)
     case .pill:
@@ -232,8 +272,8 @@ enum GlassButtonSize {
 
   var cornerRadius: CGFloat {
     switch self {
-    case .regular: return 7
-    case .compact: return 6
+    case .regular: return 12
+    case .compact: return 10
     }
   }
 }
@@ -290,8 +330,9 @@ private struct GlassButtonBody: View {
               .opacity(isPressed ? 0.84 : (hovered ? 0.96 : 0.90))
           } else {
             shape.fill(backgroundFill(dark: dark, pressed: isPressed))
-            if prominence == .standard || prominence == .subtle {
-              shape.fill(.ultraThinMaterial.opacity(dark ? 0.45 : 0.65))
+            if prominence == .standard || prominence == .accent {
+              shape.fill(LinearGradient(colors: [.white.opacity(dark ? 0.10 : 0.14), .clear],
+                                        startPoint: .top, endPoint: .bottom))
             }
           }
         }

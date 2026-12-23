@@ -350,12 +350,7 @@ struct Dashboard: View {
       .background(.ultraThinMaterial.opacity(0.45))
     }
     .frame(width: 215)
-    .background {
-      ZStack {
-        VisualEffectBackground(material: .sidebar, blendingMode: .behindWindow)
-        GlassPalette.sidebarTint(dark: scheme == .dark)
-      }
-    }
+    .background { GlassSidebarBackdrop(radius: 0) }
   }
 
   private var footerStatusColor: Color {

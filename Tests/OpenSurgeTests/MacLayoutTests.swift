@@ -23,6 +23,7 @@ import XCTest
     XCTAssertEqual(engine.profile.ruleScripts.count, 3)
     engine.running = true
     engine.status = "Running"
+    engine.network = "Wi-Fi"
     engine.latency = 24
     engine.live.traffic.record(up: 148_000_000, down: 642_000_000, at: Date())
     engine.live.upHistory = [
