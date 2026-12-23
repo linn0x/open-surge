@@ -39,6 +39,27 @@ private enum PolicyTab: String, CaseIterable {
   case policies = "Proxy Policies"
 }
 
+// Rebuild source line references only when the active profile changes.
+private final class PolicyIndex {
+  private var source: String?
+  private(set) var proxies: [String: ProfileEntry] = [:]
+  private(set) var groups: [String: ProfileEntry] = [:]
+
+  func refresh(_ text: String) {
+    guard source != text else { return }
+    source = text
+    proxies.removeAll(keepingCapacity: true)
+    groups.removeAll(keepingCapacity: true)
+    for entry in ProfileDocument(text).entries {
+      guard entry.section == "Proxy" || entry.section == "Proxy Group",
+        let name = entry.assignment?.name else { continue }
+      if entry.section == "Proxy" {
+        if proxies[name] == nil { proxies[name] = entry }
+      } else if groups[name] == nil { groups[name] = entry }
+    }
+  }
+}
+
 struct Policies: View {
   @Environment(\.colorScheme) private var scheme
   @ObservedObject var engine: Engine
@@ -50,7 +71,7 @@ struct Policies: View {
   @State private var selectedPolicy: String?
   @State private var selectedGroup: String?
   @State private var memberSearch = ""
-  private var document: ProfileDocument { ProfileDocument(engine.source) }
+  @State private var index = PolicyIndex()
   var body: some View {
     VStack(alignment: .leading, spacing: 14) {
       HStack(spacing: 16) {
@@ -204,10 +225,8 @@ struct Policies: View {
       Row(name: "DIRECT", type: "Direct", server: "—", entry: nil),
       Row(name: "REJECT", type: "Reject", server: "—", entry: nil),
     ]
-    var entries: [String: ProfileEntry] = [:]
-    for entry in document.entries where entry.section == "Proxy" {
-      if let name = entry.assignment?.name, entries[name] == nil { entries[name] = entry }
-    }
+    index.refresh(engine.source)
+    let entries = index.proxies
     rows += engine.profile.policies.compactMap { policy in
       guard let name = policy["name"] as? String, let host = policy["server"] as? String else {
         return nil
@@ -240,11 +259,12 @@ struct Policies: View {
   private func groupCard(_ name: String) -> some View {
     let group = engine.profile.groups.first { $0["name"] as? String == name }
     let kind = group?["type"] as? String ?? "select"
-    let entry = document.entries.first {
-      $0.section == "Proxy Group" && $0.assignment?.name == name
-    }
+    index.refresh(engine.source)
+    let entry = index.groups[name]
     let all = members(name)
-    let visible = memberSearch.isEmpty ? all : all.filter { $0.localizedCaseInsensitiveContains(memberSearch) }
+    let current = engine.groupSelections[name]
+    let visible =
+      memberSearch.isEmpty ? all : all.filter { $0.localizedCaseInsensitiveContains(memberSearch) }
     return VStack(alignment: .leading, spacing: 10) {
       HStack {
         Image(systemName: "arrow.triangle.branch")
@@ -266,77 +286,100 @@ struct Policies: View {
           }
         }
       }
-      HStack {
-        smallTitle(kind)
-        Text("\(all.count) members").font(.caption).foregroundStyle(.secondary).monospacedDigit()
-        Spacer()
-        GlassSearchField(placeholder: "Find a node", text: $memberSearch, height: 26)
-          .frame(maxWidth: 200)
-      }
-      Divider()
-      ScrollView {
-        LazyVStack(spacing: 2) {
-          ForEach(visible, id: \.self) { member in
+      ScrollViewReader { reader in
+        HStack(spacing: 6) {
+          smallTitle(kind)
+          Text(memberSearch.isEmpty ? "\(all.count) members" : "\(visible.count) of \(all.count)")
+            .font(.caption).foregroundStyle(.secondary).monospacedDigit().lineLimit(1)
+          Spacer(minLength: 0)
+          GlassSearchField(placeholder: "Find a node", text: $memberSearch, height: 26)
+            .frame(minWidth: 86, maxWidth: 200)
+          if let current, all.contains(current) {
             Button {
-              select(name, member)
-            } label: {
-              HStack {
-                Image(
-                  systemName: engine.groupSelections[name] == member
-                    ? "checkmark.circle.fill" : "circle"
-                )
-                .foregroundStyle(
-                  engine.groupSelections[name] == member
-                    ? AnyShapeStyle(GlassPalette.accent(dark: scheme == .dark))
-                    : AnyShapeStyle(.secondary)
-                )
-                Text(member).lineLimit(1)
-                Spacer()
-                if engine.automaticOverrides[name] == member {
-                  Image(systemName: "pin.fill").help("Temporarily pinned to this group")
-                }
-                if kind != "select", engine.avoidedPolicies.contains(member) {
-                  Text("Avoided").font(.caption).foregroundStyle(.secondary)
-                }
-                if let delay = engine.policyLatencies[member] {
-                  Text(delay).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                }
+              memberSearch = ""
+              Task { @MainActor in
+                await Task.yield()
+                reader.scrollTo(current, anchor: .center)
               }
-              .padding(.horizontal, 10)
-              .frame(height: 34)
-              .background(engine.groupSelections[name] == member ? Color.accentColor.opacity(0.11) : .clear,
-                          in: RoundedRectangle(cornerRadius: 7))
-              .contentShape(Rectangle())
+            } label: {
+              Image(systemName: "scope")
             }
-            .buttonStyle(.plain)
-            .help(kind == "select" ? "Select \(member)" : "Temporarily pin \(member)")
-            .contextMenu {
-              Button("Test Policy") { test(member) }.disabled(!mayTest(member))
-              if kind != "select" {
-                Divider()
-                Button("Pin Temporarily") { select(name, member) }
-                if engine.automaticOverrides[name] != nil {
-                  Button("Resume Automatic Selection") { select(name, "") }
+            .buttonStyle(GlassButtonStyle(size: .compact, iconOnly: true))
+            .help("Show selected node: \(current)")
+            .accessibilityLabel("Show selected node: \(current)")
+          }
+        }
+        Divider()
+        ScrollView {
+          LazyVStack(spacing: 2) {
+            ForEach(visible, id: \.self) { member in
+              Button {
+                select(name, member)
+              } label: {
+                HStack {
+                  Image(
+                    systemName: current == member
+                      ? "checkmark.circle.fill" : "circle"
+                  )
+                  .foregroundStyle(
+                    current == member
+                      ? AnyShapeStyle(GlassPalette.accent(dark: scheme == .dark))
+                      : AnyShapeStyle(.secondary)
+                  )
+                  Text(member).lineLimit(1)
+                  Spacer()
+                  if engine.automaticOverrides[name] == member {
+                    Image(systemName: "pin.fill").help("Temporarily pinned to this group")
+                  }
+                  if kind != "select", engine.avoidedPolicies.contains(member) {
+                    Text("Avoided").font(.caption).foregroundStyle(.secondary)
+                  }
+                  if let delay = engine.policyLatencies[member] {
+                    Text(delay).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                  }
                 }
-                let avoided = engine.avoidedPolicies.contains(member)
-                Button(avoided ? "Stop Avoiding in Automatic Groups" : "Avoid in Automatic Groups") {
-                  Task {
-                    do { try await engine.setAvoidance(member, avoided: !avoided) }
-                    catch { engine.error = error.localizedDescription }
+                .padding(.horizontal, 10)
+                .frame(height: 34)
+                .background(
+                  current == member ? Color.accentColor.opacity(0.11) : .clear,
+                  in: RoundedRectangle(cornerRadius: 7)
+                )
+                .contentShape(Rectangle())
+              }
+              .buttonStyle(.plain)
+              .help(kind == "select" ? "Select \(member)" : "Temporarily pin \(member)")
+              .contextMenu {
+                Button("Test Policy") { test(member) }.disabled(!mayTest(member))
+                if kind != "select" {
+                  Divider()
+                  Button("Pin Temporarily") { select(name, member) }
+                  if engine.automaticOverrides[name] != nil {
+                    Button("Resume Automatic Selection") { select(name, "") }
+                  }
+                  let avoided = engine.avoidedPolicies.contains(member)
+                  Button(
+                    avoided ? "Stop Avoiding in Automatic Groups" : "Avoid in Automatic Groups"
+                  ) {
+                    Task {
+                      do { try await engine.setAvoidance(member, avoided: !avoided) } catch {
+                        engine.error = error.localizedDescription
+                      }
+                    }
                   }
                 }
               }
+              .disabled(!engine.running || engine.busy)
             }
-            .disabled(!engine.running || engine.busy)
+          }
+        }
+        .overlay {
+          if visible.isEmpty {
+            GlassEmptyState(
+              icon: "magnifyingglass", title: all.isEmpty ? "No members" : "No matching nodes")
           }
         }
       }
       .id(name)
-      .overlay {
-        if visible.isEmpty {
-          GlassEmptyState(icon: "magnifyingglass", title: all.isEmpty ? "No members" : "No matching nodes")
-        }
-      }
     }
     .padding(16)
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -401,7 +444,7 @@ struct Policies: View {
   private func remove(_ row: ProfileEntry) {
     Task {
       do {
-        try await engine.apply(document.update(section: row.section, original: row, value: nil))
+        try await engine.apply(ProfileDocument(engine.source).update(section: row.section, original: row, value: nil))
       } catch { engine.error = error.localizedDescription }
     }
   }

@@ -746,6 +746,8 @@ struct AIIntegration: View {
   @State private var installed = CLIInstaller.isInstalled()
   @State private var statusMessage: String?
   @State private var copiedTag: String?
+  @State private var readOnly = true
+  @State private var showConfig = false
 
   private let quickCommands: [(title: String, command: String)] = [
     ("Live status & traffic (JSON)", "surge-cli status --json"),
@@ -753,8 +755,8 @@ struct AIIntegration: View {
     ("List policy groups & proxies", "surge-cli proxy list"),
     ("Select policy in group", "surge-cli proxy select Proxy HK-01"),
     ("Benchmark policy group", "surge-cli proxy test Proxy --group"),
-    ("Inspect active connections", "surge-cli conn list --active"),
-    ("Insert routing rule above FINAL", "surge-cli rule add \"DOMAIN-SUFFIX,github.com,Proxy\""),
+    ("Inspect active connections", "surge-cli conn list --limit 20 --json"),
+    ("Discover agent tools", "surge-cli mcp tools --json"),
     ("Flush DNS cache", "surge-cli dns flush"),
   ]
 
@@ -762,8 +764,8 @@ struct AIIntegration: View {
     let dark = scheme == .dark
     ScrollView {
       VStack(alignment: .leading, spacing: 12) {
-        cliCard(dark: dark)
         mcpCard(dark: dark)
+        cliCard(dark: dark)
       }
       .padding(.bottom, 4)
     }
@@ -838,12 +840,10 @@ struct AIIntegration: View {
         }
         .buttonStyle(GlassButtonStyle(size: .compact))
 
-        if let statusMessage {
-          Text(statusMessage)
-            .font(.system(size: 11.5))
-            .foregroundStyle(.secondary)
-            .lineLimit(1)
-        }
+      }
+      if let statusMessage {
+        Text(statusMessage).font(.caption).foregroundStyle(.secondary)
+          .fixedSize(horizontal: false, vertical: true)
       }
 
       Text("COMMAND REFERENCE")
@@ -861,8 +861,7 @@ struct AIIntegration: View {
                 .foregroundStyle(.secondary)
               Text(item.command)
                 .font(.system(size: 11.5, design: .monospaced))
-                .lineLimit(1)
-                .truncationMode(.tail)
+                .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
             }
             Spacer(minLength: 4)
@@ -886,64 +885,60 @@ struct AIIntegration: View {
   }
 
   private func mcpCard(dark: Bool) -> some View {
-    VStack(alignment: .leading, spacing: 10) {
+    let config = LocalControl.clientConfig(readOnly: readOnly)
+    let tools = LocalControl.tools(readOnly: readOnly)
+    let tag = readOnly ? "mcp-read" : "mcp-all"
+    return VStack(alignment: .leading, spacing: 10) {
       HStack(spacing: 10) {
+        Image(systemName: "point.3.connected.trianglepath.dotted")
+          .font(.system(size: 17, weight: .medium)).foregroundStyle(.white)
+          .frame(width: 32, height: 32)
+          .background(GlassPalette.auroraGradient(dark: dark), in: RoundedRectangle(cornerRadius: 9))
         VStack(alignment: .leading, spacing: 2) {
-          Text("Model Context Protocol (MCP)")
-            .font(.system(size: 14, weight: .semibold))
-          Text(
-            "Connect Claude Desktop, Cursor, Codex, or Antigravity via stdio (surge-cli mcp or --mcp)."
-          )
-          .font(.system(size: 11.5))
-          .foregroundStyle(.secondary)
+          Text("Agent access via MCP").font(.system(size: 14, weight: .semibold))
+          Text(engine.running ? "Local proxy is running" : "Start the proxy to use live tools")
+            .font(.caption).foregroundStyle(.secondary)
         }
         Spacer()
-        HStack(spacing: 5) {
-          LuminousStatusDot(active: engine.running, size: 7)
-          Text(engine.running ? "Core Ready" : "Start Proxy First")
-            .font(.system(size: 11, weight: .medium))
-            .foregroundStyle(.secondary)
+        Button { copy(config, tag: tag) } label: {
+          Label(copiedTag == tag ? "Copied" : "Copy MCP Config",
+                systemImage: copiedTag == tag ? "checkmark" : "doc.on.doc")
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 3.5)
-        .glassSurface(cornerRadius: GlassRadius.pill, level: .pill)
+        .buttonStyle(GlassButtonStyle(prominence: .accent))
       }
-
-      LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 6)], alignment: .leading, spacing: 6) {
-        ForEach(
-          [
-            "status", "set_mode", "policies", "select_policy", "test_policy",
-            "connections", "rules", "dns", "dns_flush", "traffic",
-          ],
-          id: \.self
-        ) { tool in
-          Text(tool)
-            .lineLimit(1)
-            .font(.system(size: 10.5, design: .monospaced))
-            .padding(.horizontal, 7)
-            .padding(.vertical, 2.5)
+      Divider()
+      HStack {
+        Picker("Access for copied configuration", selection: $readOnly) {
+          Text("Read Only").tag(true)
+          Text("Full Control").tag(false)
+        }
+        .labelsHidden().pickerStyle(.segmented).fixedSize()
+        Spacer()
+        Text("\(tools.count) tools").font(.caption).foregroundStyle(.secondary)
+      }
+      Label(readOnly ? "Inspect traffic, DNS and routing without changing settings."
+                     : "Agents can switch policies, run probes, flush DNS and close connections.",
+            systemImage: readOnly ? "lock" : "exclamationmark.triangle.fill")
+        .font(.callout).foregroundStyle(readOnly ? Color.secondary : Color.orange)
+        .fixedSize(horizontal: false, vertical: true)
+      LazyVGrid(columns: [GridItem(.adaptive(minimum: 136), spacing: 6)], alignment: .leading, spacing: 6) {
+        ForEach(tools.indices, id: \.self) { index in
+          let tool = tools[index]
+          let name = tool["name"] as? String ?? ""
+          Text(name)
+            .lineLimit(1).font(.system(size: 10.5, design: .monospaced))
+            .padding(.horizontal, 7).padding(.vertical, 3)
             .glassSurface(cornerRadius: GlassRadius.pill, level: .pill)
+            .help(tool["description"] as? String ?? name)
         }
       }
-
-      HStack(alignment: .top, spacing: 12) {
-        Text(LocalControl.clientConfig)
-          .font(.system(size: 11.5, design: .monospaced))
-          .textSelection(.enabled)
-          .frame(maxWidth: .infinity, alignment: .leading)
-          .padding(10)
+      DisclosureGroup("Preview client configuration", isExpanded: $showConfig) {
+        Text(config).font(.system(size: 11.5, design: .monospaced))
+          .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding(10)
           .glassSurface(cornerRadius: 10, level: .inset)
-
-        Button {
-          copy(LocalControl.clientConfig, tag: "mcp")
-        } label: {
-          Label(
-            copiedTag == "mcp" ? "Copied Config" : "Copy MCP Config",
-            systemImage: copiedTag == "mcp" ? "checkmark" : "doc.on.doc"
-          )
-        }
-        .buttonStyle(GlassButtonStyle(prominence: .standard))
       }
+      Text("Paste into your MCP client and reconnect. Existing clients keep their current access.")
+        .font(.caption).foregroundStyle(.secondary)
     }
     .padding(14)
     .glassSurface(cornerRadius: 15, level: .card)

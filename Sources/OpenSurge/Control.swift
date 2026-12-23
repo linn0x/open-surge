@@ -18,7 +18,9 @@ enum LocalControl {
     return ProfileStore(directory: base)
   }
 
-  static func runningEngineInfo(directory: URL? = nil) -> (port: Int, secret: String, config: Object)? {
+  typealias EngineInfo = (port: Int, secret: String, config: Object)
+
+  static func runningEngineInfo(directory: URL? = nil) -> EngineInfo? {
     let file = store(directory: directory).directory.appendingPathComponent("engine.json")
     guard let data = try? Data(contentsOf: file),
       let config = try? JSONSerialization.jsonObject(with: data) as? Object,
@@ -35,9 +37,10 @@ enum LocalControl {
     method: String? = nil,
     body: Object? = nil,
     directory: URL? = nil,
-    timeout: TimeInterval? = nil
+    timeout: TimeInterval? = nil,
+    engine: EngineInfo? = nil
   ) throws -> Object {
-    guard let engineInfo = runningEngineInfo(directory: directory) else {
+    guard let engineInfo = engine ?? runningEngineInfo(directory: directory) else {
       throw AppError("Start the local Open Surge proxy first.")
     }
     var urlRequest = URLRequest(url: URL(string: "http://127.0.0.1:\(engineInfo.port)" + path)!)
@@ -154,10 +157,45 @@ enum LocalControl {
     }
   }
 
+  // Keep the same controller identity for the entire status read. Avoid loading
+  // the complete flow list, rule counters and selections to get three numbers.
+  static func statusSnapshot(directory: URL?) throws -> (version: Object, configs: Object, traffic: Object) {
+    guard let engine = runningEngineInfo(directory: directory) else {
+      throw AppError("Start the local Open Surge proxy first.")
+    }
+    return try (request("/version", engine: engine), request("/configs", engine: engine),
+                request("/v1/traffic", engine: engine))
+  }
+
   static func call(_ action: String, arguments: Object = [:], directory: URL? = nil) throws -> Object {
     switch action {
-    case "recent_connections":
-      return try request("/history", directory: directory)
+    case "status":
+      let (version, configs, counters) = try statusSnapshot(directory: directory)
+      return [
+        "version": version["version"] ?? "",
+        "mode": configs["mode"] ?? "rule",
+        "port": configs["mixed-port"] ?? 0,
+        "upload": counters["uploadTotal"] ?? 0,
+        "download": counters["downloadTotal"] ?? 0,
+        "active": counters["activeConnections"] ?? 0,
+      ]
+    case "connections", "recent_connections":
+      guard Set(arguments.keys).isSubset(of: ["filter", "limit", "offset"]),
+        arguments["filter"] == nil || arguments["filter"] is String else {
+        throw AppError("Use filter (text), limit (1–500) and offset (0 or greater).")
+      }
+      func integer(_ key: String, range: ClosedRange<Int>) throws -> Int? {
+        guard let value = arguments[key] else { return nil }
+        guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(),
+          let n = value as? Int, range.contains(n) else { throw AppError("Invalid " + key + ".") }
+        return n
+      }
+      let limit = try integer("limit", range: 1...500)
+      let offset = try integer("offset", range: 0...Int.max) ?? 0
+      let response = try request(action == "connections" ? "/connections" : "/history", directory: directory)
+      guard !arguments.isEmpty else { return response }
+      return connectionPage(response, filter: arguments["filter"] as? String ?? "",
+                            limit: limit ?? 50, offset: offset)
     case "dns":
       return try request("/v1/dns", directory: directory)
     case "traffic":
@@ -207,17 +245,6 @@ enum LocalControl {
       }
       let raw = try request(tool.2, directory: directory)
       switch action {
-      case "status":
-        let counters = try request("/connections", directory: directory)
-        let configs = try request("/configs", directory: directory)
-        return [
-          "version": raw["version"] ?? "",
-          "mode": configs["mode"] ?? "rule",
-          "port": configs["mixed-port"] ?? 0,
-          "upload": counters["uploadTotal"] ?? 0,
-          "download": counters["downloadTotal"] ?? 0,
-          "active": (counters["connections"] as? [Object])?.count ?? 0,
-        ]
       case "policies":
         let proxies = raw["proxies"] as? [String: Object] ?? [:]
         return proxies.mapValues {
@@ -234,6 +261,34 @@ enum LocalControl {
         withJSONObject: object, options: [.sortedKeys, .withoutEscapingSlashes]), as: UTF8.self)
   }
 
+  static func connectionPage(_ response: Object, filter: String, limit: Int?, offset: Int = 0)
+    -> Object
+  {
+    let rows = response["connections"] as? [Object] ?? []
+    let matches = filter.isEmpty ? rows : rows.filter { conn in
+      let meta = conn["metadata"] as? Object ?? [:]
+      let fields = [meta["host"], meta["destinationIP"], meta["process"], conn["rule"],
+                    conn["rulePayload"], conn["status"], conn["id"],
+                    (conn["chains"] as? [String])?.joined(separator: " ")]
+      return fields.contains { ($0 as? String)?.localizedCaseInsensitiveContains(filter) == true }
+    }
+    let page = offset == 0 && limit == nil ? matches
+      : Array(matches.dropFirst(offset).prefix(limit ?? matches.count))
+    var result: Object = ["connections": page, "count": page.count, "total": matches.count, "offset": offset]
+    if offset < matches.count - page.count { result["nextOffset"] = offset + page.count }
+    return result
+  }
+
+  private static let connectionSchema: Object = [
+    "type": "object", "additionalProperties": false,
+    "properties": [
+      "filter": ["type": "string", "description": "Match host, IP, process, ID, rule, policy or status."],
+      "limit": ["type": "integer", "minimum": 1, "maximum": 500,
+                "description": "Page size. Defaults to 50 with filters or offset. No arguments returns the full snapshot."],
+      "offset": ["type": "integer", "minimum": 0, "description": "Use nextOffset from a previous page. Live rows may change."],
+    ] as Object,
+  ]
+
   static let mcpToolDefinitions: [Object] = [
     [
       "name": "status",
@@ -244,13 +299,13 @@ enum LocalControl {
     [
       "name": "connections",
       "description": "List active connections and matched rules.",
-      "inputSchema": ["type": "object", "properties": Object(), "additionalProperties": false],
+      "inputSchema": connectionSchema,
       "annotations": ["readOnlyHint": true],
     ],
     [
       "name": "recent_connections",
       "description": "List recently closed connections.",
-      "inputSchema": ["type": "object", "properties": Object(), "additionalProperties": false],
+      "inputSchema": connectionSchema,
       "annotations": ["readOnlyHint": true],
     ],
     [
@@ -337,11 +392,30 @@ enum LocalControl {
     ],
   ]
 
-  static func serve(directory: URL? = nil) {
+  static func tools(readOnly: Bool) -> [Object] {
+    mcpToolDefinitions.filter { tool in
+      !readOnly || (tool["annotations"] as? [String: Bool])?["readOnlyHint"] == true
+    }
+  }
+
+  static func serve(directory: URL? = nil, readOnly: Bool = false) {
+    let available = tools(readOnly: readOnly)
+    let names = Set(available.compactMap { $0["name"] as? String })
+    func send(_ reply: Object) {
+      if let encoded = try? json(reply) {
+        FileHandle.standardOutput.write(Data((encoded + "\n").utf8))
+      }
+    }
     while let line = readLine() {
-      guard let req = (try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? Object,
-        let method = req["method"] as? String, let id = req["id"]
-      else { continue }
+      guard let value = try? JSONSerialization.jsonObject(with: Data(line.utf8), options: .fragmentsAllowed) else {
+        send(["jsonrpc": "2.0", "id": NSNull(), "error": ["code": -32700, "message": "Parse error"]])
+        continue
+      }
+      guard let req = value as? Object, let method = req["method"] as? String else {
+        send(["jsonrpc": "2.0", "id": NSNull(), "error": ["code": -32600, "message": "Invalid request"]])
+        continue
+      }
+      guard let id = req["id"] else { continue }
       var reply: Object = ["jsonrpc": "2.0", "id": id]
       switch method {
       case "initialize":
@@ -351,11 +425,17 @@ enum LocalControl {
         ]
       case "ping": reply["result"] = Object()
       case "tools/list":
-        reply["result"] = ["tools": mcpToolDefinitions]
+        reply["result"] = ["tools": available]
       case "tools/call":
         do {
           guard let params = req["params"] as? Object, let name = params["name"] as? String else {
             throw AppError("Missing tool name.")
+          }
+          guard names.contains(name) else {
+            throw AppError(readOnly ? "Tool unavailable in read-only mode." : "Unknown tool.")
+          }
+          guard params["arguments"] == nil || params["arguments"] is Object else {
+            throw AppError("Tool arguments must be an object.")
           }
           let toolArgs = params["arguments"] as? Object ?? [:]
           reply["result"] = [
@@ -368,16 +448,15 @@ enum LocalControl {
         }
       default: reply["error"] = ["code": -32601, "message": "Method not found"]
       }
-      if let encoded = try? json(reply) {
-        FileHandle.standardOutput.write(Data((encoded + "\n").utf8))
-      }
+      send(reply)
     }
   }
-  static var clientConfig: String {
+
+  static func clientConfig(readOnly: Bool) -> String {
     let config: Object = [
       "mcpServers": [
         "open-surge": [
-          "command": Bundle.main.executableURL?.path ?? "OpenSurge", "args": ["--mcp"],
+          "command": Bundle.main.executableURL?.path ?? "OpenSurge", "args": readOnly ? ["--mcp", "--read-only"] : ["--mcp"],
         ]
       ]
     ]
@@ -399,12 +478,18 @@ enum LocalControl {
       print("Open Surge CLI\n  module list | show <name> | enable <names> | disable <names> | update [names] [--raw]")
       return
     }
-    if args.first == "--mcp" {
-      LocalControl.serve()
-      return
+
+    let positional = args.filter { $0 != "--json" && $0 != "--raw" }
+    let jsonOutput = positional.count != args.count
+    func fail(_ error: Error) -> Never {
+      let message = error.localizedDescription
+      let output = jsonOutput ? (try? LocalControl.json(["error": ["message": message]])) ?? message : message
+      FileHandle.standardError.write(Data((output + "\n").utf8))
+      exit(1)
     }
-    let checkProfile = args.first == "--check" || args.first == "-c"
-    if checkProfile || args.first == "--control" {
+    let checkProfile = positional.first == "--check" || positional.first == "-c"
+    if checkProfile || positional.first == "--control" {
+      let args = positional
       do {
         if checkProfile {
           guard args.count == 2 else {
@@ -412,7 +497,7 @@ enum LocalControl {
           }
           let source = URL(fileURLWithPath: args[1])
           _ = try ConfigValidator.checkProfile(at: source, applicationDirectory: LocalControl.store().directory)
-          print("OK")
+          print(jsonOutput ? try LocalControl.json(["valid": true]) : "OK")
         } else {
           guard args.count >= 2 else {
             throw AppError("Use --check <profile> or --control <status|connections|policies|rules|mode <direct|global|rule>|dns-flush>.")
@@ -420,19 +505,19 @@ enum LocalControl {
           print(try LocalControl.json(LocalControl.controlCommand(Array(args.dropFirst()))))
         }
       } catch {
-        FileHandle.standardError.write(Data((error.localizedDescription + "\n").utf8))
-        exit(1)
+        fail(error)
       }
       return
     }
-    let firstCommand = args.first(where: { $0 != "--json" && $0 != "--raw" })
-    if isCLIBinary || firstCommand.map({ OpenSurgeCLI.subcommands.contains($0) }) == true {
+    let firstCommand = positional.first
+    if isCLIBinary || jsonOutput || firstCommand == "--mcp" || firstCommand.map({ OpenSurgeCLI.subcommands.contains($0) }) == true {
       do {
-        let output = try OpenSurgeCLI.run(args)
+        var command = args
+        if firstCommand == "--mcp", let index = command.firstIndex(of: "--mcp") { command[index] = "mcp" }
+        let output = try OpenSurgeCLI.run(command)
         if !output.isEmpty { print(output) }
       } catch {
-        FileHandle.standardError.write(Data((error.localizedDescription + "\n").utf8))
-        exit(1)
+        fail(error)
       }
       return
     }

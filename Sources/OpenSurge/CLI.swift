@@ -86,7 +86,7 @@ enum OpenSurgeCLI {
       proxy list                     List policy groups and proxies
       proxy select <group> <policy>  Select a policy in a group (use --auto to resume automatic)
       proxy test <name> [--group]    Measure latency for a proxy or policy group
-      conn list [--active|--recent]  List connections (--filter <text>, --limit <n>)
+      conn list [--active|--recent]  List connections (--filter <text>, --limit <n>, --offset <n>)
       conn kill <id>                 Close an active connection
       rule list [--filter <text>]    List rules with hit counters
       rule add <line> [--profile p]  Insert a rule before FINAL and reload if core is running
@@ -98,7 +98,9 @@ enum OpenSurgeCLI {
       profile current                Show the active profile name and path
       profile check <path>           Validate a .conf profile with core & debug-proxy
       module <action> [...]          Manage modules (list, show, enable, disable, update)
-      mcp                            Start the JSON-RPC MCP server on stdio
+      mcp [--read-only]              Start the MCP server on stdio
+      mcp tools [--read-only]        Discover tools and schemas offline (use --json)
+      mcp config [--read-only]       Print MCP client configuration as JSON
       help | version                 Show help or version
 
     GLOBAL OPTIONS:
@@ -119,7 +121,7 @@ enum OpenSurgeCLI {
       }
     }
 
-    guard let command = cleaned.first else { return helpText }
+    let command = cleaned.first ?? "help"
     let rest = Array(cleaned.dropFirst())
 
     switch command {
@@ -153,7 +155,18 @@ enum OpenSurgeCLI {
       return try LocalControl.moduleCommand(
         jsonOutput ? (rest + ["--raw"]) : rest, directory: directory)
     case "mcp":
-      LocalControl.serve(directory: directory)
+      let readOnly = rest.contains("--read-only")
+      let action = rest.filter { $0 != "--read-only" }
+      if action == ["config"] { return LocalControl.clientConfig(readOnly: readOnly) }
+      if action == ["tools"] {
+        let tools = LocalControl.tools(readOnly: readOnly)
+        if jsonOutput { return try LocalControl.prettyJSON(["tools": tools]) }
+        return tools.map { tool in
+          (tool["name"] as? String ?? "") + "  " + (tool["description"] as? String ?? "")
+        }.joined(separator: "\n")
+      }
+      guard action.isEmpty else { throw AppError("Usage: surge-cli mcp [tools|config] [--read-only]") }
+      LocalControl.serve(directory: directory, readOnly: readOnly)
       return ""
     default:
       throw AppError("Unknown command '\(command)'. Run 'surge-cli --help' for usage.")
@@ -167,14 +180,11 @@ enum OpenSurgeCLI {
   {
     guard args.isEmpty else { throw AppError("Usage: surge-cli status [--json]") }
     let store = LocalControl.store(directory: directory)
-    let version = try LocalControl.request("/version", directory: directory)
-    let configs = try LocalControl.request("/configs", directory: directory)
-    let conns = try LocalControl.request("/connections", directory: directory)
-
-    let activeCount = (conns["connections"] as? [Object])?.count ?? 0
+    let (version, configs, conns) = try LocalControl.statusSnapshot(directory: directory)
+    let activeCount = (conns["activeConnections"] as? NSNumber)?.intValue ?? 0
     let up = (conns["uploadTotal"] as? NSNumber)?.int64Value ?? 0
     let down = (conns["downloadTotal"] as? NSNumber)?.int64Value ?? 0
-    let mode = configs["mode"] as? String ?? (conns["mode"] as? String ?? "rule")
+    let mode = configs["mode"] as? String ?? "rule"
     let port = (configs["mixed-port"] as? NSNumber)?.intValue ?? 0
 
     let payload: Object = [
@@ -358,6 +368,7 @@ enum OpenSurgeCLI {
       var recent = false
       var filter = ""
       var limit: Int?
+      var offset = 0
       var idx = 0
       while idx < rest.count {
         switch rest[idx] {
@@ -369,6 +380,12 @@ enum OpenSurgeCLI {
           idx += 1
           guard idx < rest.count else { throw AppError("Missing value for --filter.") }
           filter = rest[idx]
+        case "--offset":
+          idx += 1
+          guard idx < rest.count, let n = Int(rest[idx]), n >= 0 else {
+            throw AppError("Expected nonnegative integer for --offset.")
+          }
+          offset = n
         case "--limit":
           idx += 1
           guard idx < rest.count, let n = Int(rest[idx]), n > 0 else {
@@ -376,33 +393,14 @@ enum OpenSurgeCLI {
           }
           limit = n
         default:
-          throw AppError("Usage: surge-cli conn list [--active|--recent] [--filter <q>] [--limit <n>]")
+          throw AppError("Usage: surge-cli conn list [--active|--recent] [--filter <q>] [--limit <n>] [--offset <n>]")
         }
         idx += 1
       }
       let response = try LocalControl.request(recent ? "/history" : "/connections", directory: directory)
-      var items = response["connections"] as? [Object] ?? []
-      if !filter.isEmpty {
-        items = items.filter { conn in
-          let meta = conn["metadata"] as? Object ?? [:]
-          let haystack = [
-            meta["host"] as? String ?? "",
-            meta["destinationIP"] as? String ?? "",
-            meta["process"] as? String ?? "",
-            conn["rule"] as? String ?? "",
-            conn["rulePayload"] as? String ?? "",
-            (conn["chains"] as? [String] ?? []).joined(separator: " "),
-            conn["status"] as? String ?? "",
-          ]
-          return haystack.contains { $0.localizedCaseInsensitiveContains(filter) }
-        }
-      }
-      if let limit, items.count > limit {
-        items = Array(items.prefix(limit))
-      }
-      if jsonOutput {
-        return try LocalControl.prettyJSON(["connections": items, "count": items.count])
-      }
+      let page = LocalControl.connectionPage(response, filter: filter, limit: limit, offset: offset)
+      if jsonOutput { return try LocalControl.prettyJSON(page) }
+      let items = page["connections"] as? [Object] ?? []
       if items.isEmpty {
         return recent ? "No matching recent connections." : "No matching active connections."
       }

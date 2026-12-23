@@ -12,6 +12,8 @@ private final class MockCoreController: @unchecked Sendable {
   private let lock = NSLock()
   private var thread: Thread?
 
+  private var requests = 0
+  var connectionRequests: Int { lock.withLock { requests } }
   var mode = "rule"
   var selectedPolicy = "HK-01"
   var killedIDs: [String] = []
@@ -145,6 +147,7 @@ private final class MockCoreController: @unchecked Sendable {
       reloadedPayload = body["Payload"] as? String
       return (200, [:])
     case ("GET", "/connections"):
+      lock.withLock { requests += 1 }
       return (
         200,
         [
@@ -243,6 +246,52 @@ private final class MockCoreController: @unchecked Sendable {
 final class CLITests: XCTestCase {
   private func decodeJSON(_ text: String) throws -> [String: Any] {
     try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any])
+  }
+
+  func testAgentDiscoveryAndLocalConfigWithoutCore() throws {
+    let tools = try decodeJSON(OpenSurgeCLI.run(["mcp", "tools", "--read-only", "--json"]))
+    let definitions = try XCTUnwrap(tools["tools"] as? [[String: Any]])
+    XCTAssertEqual(Set(definitions.compactMap { $0["name"] as? String }),
+      ["status", "policies", "traffic", "rules", "dns", "connections", "recent_connections"])
+    for flag in [true, false] {
+      let result = try decodeJSON(OpenSurgeCLI.run(["mcp", "config"] + (flag ? ["--read-only"] : [])))
+      let servers = try XCTUnwrap(result["mcpServers"] as? [String: [String: Any]])
+      XCTAssertEqual(servers["open-surge"]?["args"] as? [String], flag ? ["--mcp", "--read-only"] : ["--mcp"])
+    }
+    XCTAssertThrowsError(try OpenSurgeCLI.run(["mcp", "--read-onyl"]))
+  }
+
+  func testAgentTrafficAndPaging() throws {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let server = try MockCoreController()
+    defer { server.stop() }
+    try server.writeEngineConfig(to: dir)
+    let status = try LocalControl.call("status", directory: dir)
+    XCTAssertEqual(status["active"] as? Int, 2)
+    XCTAssertEqual(status["download"] as? Int, 8192)
+    _ = try OpenSurgeCLI.run(["status", "--json"], directory: dir)
+    XCTAssertEqual(server.connectionRequests, 0)
+    let raw = try LocalControl.call("connections", directory: dir)
+    XCTAssertNotNil(raw["ruleHits"])
+    let first = try LocalControl.call("connections", arguments: ["limit": 1], directory: dir)
+    XCTAssertEqual(first["nextOffset"] as? Int, 1)
+    XCTAssertEqual(first["total"] as? Int, 2)
+    XCTAssertNil(first["ruleHits"])
+    let second = try LocalControl.call("connections", arguments: ["offset": 1], directory: dir)
+    XCTAssertNil(second["nextOffset"])
+    let cli = try decodeJSON(OpenSurgeCLI.run(["conn", "list", "--offset", "1", "--json"], directory: dir))
+    XCTAssertEqual(try LocalControl.json(cli), try LocalControl.json(second))
+    let match = try LocalControl.call("connections", arguments: ["filter": "MICROSOFT"], directory: dir)
+    XCTAssertEqual((match["connections"] as? [[String: Any]])?.first?["id"] as? String, "101")
+    let empty = try LocalControl.call("connections", arguments: ["offset": Int.max], directory: dir)
+    XCTAssertEqual(empty["count"] as? Int, 0)
+    for invalid: [String: Any] in [["limit": true], ["limit": 0], ["limit": 501], ["offset": -1],
+      ["filter": 1], ["offset": 1.5], ["typo": 1]] {
+      XCTAssertThrowsError(try LocalControl.call("connections", arguments: invalid, directory: dir))
+    }
+    XCTAssertThrowsError(try OpenSurgeCLI.run(["conn", "list", "--offset", "-1"], directory: dir))
   }
 
   func testRuleAddUsesRootSourceLineAndPreservesSharedFiles() throws {

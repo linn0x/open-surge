@@ -334,7 +334,7 @@
         "Sources/OpenSurge/Engine.swift": "9fbe6cd443a9658ba66e2908efc341f55b3d8fada529dd7f111a918056d5905b",
         "Sources/OpenSurge/ProfileStore.swift": "d9f21c2b6b95232c0b2699d8c3048c54f2707a4fa6a0d26e127bfdb740b66901",
         "Sources/OpenSurge/ProfileSource.swift": "1644b5dd27f8063a7cab9d3a318fb7fa2706bc640dd305eb4a555f517604f470",
-        "Sources/OpenSurge/CLI.swift": "fa4cb697e31b23e78c77bef7f8c0e9fd4030eca81a1b2fcce44a9efa5450e1a0",
+        "Sources/OpenSurge/CLI.swift": "4567d6439decb3e2b907b84ce1fa16d96c542e8d700686143e9000d70513d9b1",
         "Sources/OpenSurge/ModuleControl.swift": "b55dd06ada0af09690863f9597434298d90071e5db89e20dd4313dc6047e26fa",
         "NativeCore/module_bridge.go": "77fc0ec8d2cec3eaf83752c5ee9576d9fcfde92d6b1b22c9b927e3acf6ee3da1"
       },

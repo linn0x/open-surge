@@ -70,3 +70,42 @@ func TestAdmittedSelectionSurvivesReload(t *testing.T) {
 		t.Fatal("reloading changed an already admitted selection")
 	}
 }
+
+// Measure the controller work needed for the traffic part of CLI/MCP status.
+func BenchmarkStatusCounters(b *testing.B) {
+	cfg, err := parseConfig([]byte(`{"mixed-port":16152,"secret":"fixture","rules":["MATCH,DIRECT"]}`))
+	if err != nil {
+		b.Fatal(err)
+	}
+	rt, err := newRuntime(cfg, b.TempDir())
+	if err != nil {
+		b.Fatal(err)
+	}
+	defer rt.Close()
+	rt.mu.Lock()
+	for i := 0; i < 1500; i++ {
+		id := strconv.Itoa(i)
+		rt.active[id] = &flow{id: id, started: time.Unix(int64(i), 0), metadata: flowMetadata{host: "node-" + id + ".example"}}
+	}
+	rt.mu.Unlock()
+	defer func() { rt.mu.Lock(); clear(rt.active); rt.mu.Unlock() }()
+	handler := rt.ControllerHandler()
+	for _, path := range []string{"/connections", "/v1/traffic"} {
+		b.Run(path, func(b *testing.B) {
+			req := httptest.NewRequest("GET", path, nil)
+			req.Header.Set("Authorization", "Bearer fixture")
+			b.ReportAllocs()
+			b.ResetTimer()
+			var size int
+			for i := 0; i < b.N; i++ {
+				w := httptest.NewRecorder()
+				handler.ServeHTTP(w, req)
+				if w.Code != 200 {
+					b.Fatal(w.Code)
+				}
+				size = w.Body.Len()
+			}
+			b.ReportMetric(float64(size), "bytes/response")
+		})
+	}
+}

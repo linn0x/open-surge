@@ -258,6 +258,35 @@ def main():
         assert len(tools) == len(read_only | operations)
         print("PASS packaged MCP tool discovery")
 
+        # Invalid commands must never open a window or silently start an unrestricted server.
+        cli = APP / "OpenSurge"
+        result = subprocess.run([cli, "mcp", "tools", "--read-only", "--json"],
+                                text=True, capture_output=True, check=True, timeout=5)
+        offline = json.loads(result.stdout)["tools"]
+        assert {t["name"] for t in offline} == read_only
+        result = subprocess.run([cli, "mcp", "config", "--read-only"],
+                                text=True, capture_output=True, check=True, timeout=5)
+        config = json.loads(result.stdout)["mcpServers"]["open-surge"]
+        assert config["args"] == ["--mcp", "--read-only"]
+        assert Path(config["command"]).samefile(cli)
+        # Use invalid arguments so a broken access check cannot change live settings.
+        calls = [{"jsonrpc":"2.0","id":i,"method":"tools/call","params":{"name":name,"arguments":[]}}
+                 for i, name in enumerate(sorted(operations), 2)]
+        ping = {"jsonrpc":"2.0", "id":99, "method":"ping"}
+        stream = "bad JSON\n" + "".join(json.dumps(req)+"\n" for req in [payload, *calls, ping])
+        for flags in [config["args"], ["mcp", "--read-only"]]:
+            result = subprocess.run([cli, *flags], input=stream, text=True, capture_output=True,
+                                    check=True, timeout=5)
+            replies = [json.loads(line) for line in result.stdout.splitlines()]
+            assert replies[0]["error"]["code"] == -32700
+            assert replies[1]["result"]["tools"] == offline
+            assert len(replies) == len(calls) + 3 and replies[-1]["id"] == 99
+            for reply in replies[2:-1]:
+                assert reply["result"]["isError"] and "read-only" in reply["result"]["content"][0]["text"]
+        result = subprocess.run([cli, "mcp", "--read-onyl", "--json"], text=True, capture_output=True, timeout=5)
+        assert result.returncode == 1 and json.loads(result.stderr)["error"]["message"]
+        print("PASS read-only MCP enforcement, config, CLI discovery and JSON errors")
+
         # These entries come from the pinned bundled MMDBs. Every route rejects
         # locally, including the fallback, so no destination receives traffic.
         lookups = ("http://8.8.8.8/", "http://[2001:4860:4860::8888]/",

@@ -46,7 +46,7 @@ Open Surge 0.4 是原生 macOS 网络工具，界面以 Surge Mac 6.12.0（12900
 | 协议 | HTTP(S)、H2 CONNECT、SOCKS5/TLS、SS、Trojan、VMess、VLESS、AnyTLS、Hysteria 2、TUIC v4/v5、Snell v1–v6 和 SSH。Hysteria 2 支持用 `port-hopping` 指定多个端口或范围，用 `port-hopping-interval` 指定切换间隔（秒）。Snell v4–v6 使用随包的独立 GPL 适配器。每种协议的传输组合、复用和扩展参数支持程度不同。SSH 支持密码或 Keystore 私钥，并检查显式主机公钥或本机 known_hosts。 |
 | DNS | 系统、UDP、TCP、DoT、DoH、DoH3、DoQ，以及域名映射。加密 DNS 可用单独的明文上游引导解析。 |
 | Activity 和 Dashboard | 真实活动连接与最近连接、进程路径、命中规则、流量、速率、延迟测试和连接终止。按小时记录本地总流量，在应用运行时采样。Dashboard 也可使用对端 HTTP API 查看和终止远程连接。 |
-| 自动化 | 菜单栏、只读 CLI 和 stdio MCP，可读取 status、connections、rules、policies。回环 HTTP API 实现 outbound、global、policies、policy_groups/select、requests/active、recent、kill 路径。 |
+| 自动化 | 菜单栏、CLI 和 stdio MCP，支持只读 MCP 配置、连接筛选分页和完整控制。回环 HTTP API 实现 outbound、global、policies、policy_groups/select、requests/active、recent、kill 路径。 |
 
 应用随包提供 DB-IP Lite 2026-12 国家和 ASN 数据库。断网首次启动即可按 IPv4、IPv6 地址匹配，例如 `GEOIP,US,DIRECT`、`IP-ASN,13335,DIRECT,no-resolve`。两类规则均可用 `UNKNOWN` 匹配已取得 IP、但库中没有记录的请求。目的域名解析失败时，可用 `FINAL,策略,dns-failed` 选择兜底出口。国家库默认按月检查新版，也可在 **More → Update GeoIP** 手动刷新。在 `[General]` 中设置 `geoip-maxmind-url` 可指定自己的国家库，支持原始 MMDB、gzip 和含 `GeoLite2-Country.mmdb` 的 tar.gz。自定义源每七天检查一次，`disable-geoip-db-auto-update = true` 可关闭自动更新。新的国家库通过验证后单独热切换，保留已有连接与规则命中计数，更新失败仍可离线使用先前版本。ASN 使用随包版本。两份数据由 DB-IP 按 CC BY 4.0 发布。[数据来源与许可](Resources/GeoIP/NOTICE.txt)
 
@@ -93,6 +93,34 @@ $done({ title: $input.panelName, content: $argument, style: "good" })
 - 默认 Goja 引擎提供持久化、自动组复测、部分内置 HTTP API、通知和脚本资源缓存。通用、cron、event 和 DNS 脚本的 HTTP 客户端支持读取 HTTP(S)，处理重定向、单次脚本内的 Cookie、二进制响应、重复头和 trailers。POST、PUT、PATCH、DELETE、OPTIONS 可对选定的回环开发服务或 **Scripts → Script HTTP writes** 中填写的 HTTPS 源使用。跨源写入重定向会被阻止。HTTP 客户端支持通过策略名选择出站。客户端的请求与响应正文各限 4 MiB。[原版 API](https://manual.nssurge.com/scripting/api.html)
 - 配置 `engine=jsc` 或 `engine=webview` 可使用系统 JavaScriptCore 或 WebKit Worker 执行离线脚本。编辑器可以选择引擎。原生引擎会在 `$done` 时按键检测冲突并提交持久化修改。宿主对象与默认引擎有差异，详见[验证说明](verification/NativeScript.md)。
 - 在菜单栏打开 **Profile → Modules**，可以安装本地或 HTTPS 模块、查看来源、更改参数、调整顺序和启停模块。引擎在应用前验证合并后的配置，校验失败保留上一个有效版本。可使用随包 surge-cli 的 module list、show、enable、disable、update 命令查询和提交模块变更。支持范围受模块内使用的规则、脚本与配置节限制。[策略组与模块验证](verification/SmartAndModules.md)
+
+## 为 Agent 配置 CLI 与 MCP
+
+在 **CLI & MCP** 页面选择 **Read Only** 或 **Full Control**，点击 **Copy MCP Config**。将配置粘贴到支持 `mcpServers` 的客户端后重新连接。新复制的配置默认只读，已有客户端保持原有权限。直接使用 stdio 的客户端可以把随包的 `surge-cli` 作为命令，参数依次为 `mcp` 和 `--read-only`。
+
+安装 CLI 后，可以先离线检查配置与工具清单。
+
+```sh
+surge-cli mcp config --read-only
+surge-cli mcp tools --read-only --json
+```
+
+- 只读会话提供 `status`、`traffic`、`connections`、`recent_connections`、`policies`、`rules`、`dns`。这些工具能读取域名、进程和路由记录，只向可信客户端开放。
+- 不带 `--read-only` 的 `surge-cli mcp` 或 `OpenSurge --mcp` 保持完整权限，还允许切换模式、选择策略、测速、清理 DNS 和关闭连接。
+- 启动本地代理后可查询实时状态。CLI 的 `--json` 模式将正常结果写到 stdout，错误写到 stderr 并返回非零退出码。MCP 服务通过 stdio 收发 JSON-RPC，每行一条消息。
+
+```sh
+surge-cli status --json
+surge-cli conn list --filter example.com --limit 20 --offset 0 --json
+```
+
+MCP 的两个连接工具接受 `filter`、`limit` 和 `offset`。例如查询某个域名实际命中的规则与代理链，可以调用以下工具。
+
+```json
+{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"connections","arguments":{"filter":"example.com","limit":20,"offset":0}}}
+```
+
+筛选匹配域名、IP、进程、连接 ID、规则、策略和状态。带参数时 MCP 默认每页 50 条，`limit` 范围为 1 到 500。结果中的 `total` 为匹配总数，`nextOffset` 存在时可用于下一次请求。实时连接随时会增减，连续翻页可能出现重复或遗漏。为了兼容旧客户端，无参数 MCP 调用仍返回完整快照。筛选和分页在本机 CLI/MCP 进程内完成。
 
 ## 构建与验证
 
