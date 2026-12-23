@@ -1,6 +1,14 @@
 import AppKit
 import Combine
 import SwiftUI
+#if canImport(Sparkle)
+import Sparkle
+
+@MainActor private enum AppUpdates {
+  static let controller = SPUStandardUpdaterController(
+    startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
+}
+#endif
 
 enum Page: String, CaseIterable, Identifiable {
   case activity = "Activity"
@@ -57,6 +65,9 @@ enum Page: String, CaseIterable, Identifiable {
   }
 
   func applicationDidFinishLaunching(_ notification: Notification) {
+    #if canImport(Sparkle)
+    _ = AppUpdates.controller
+    #endif
     DockVisibility.apply(menuBarOnly: UserDefaults.standard.bool(forKey: DockVisibility.key))
     NSApp.activate(ignoringOtherApps: true)
     engine.onWillStop = { [weak self] in self?.disableSystemProxyIfNeeded() }
@@ -255,6 +266,20 @@ struct Tray: View {
           dismissWindow(id: "main")
         }
       }
+      #if canImport(Sparkle)
+      command("Check for Updates…", "arrow.triangle.2.circlepath") {
+        closePanel()
+        AppUpdates.controller.checkForUpdates(nil)
+      }
+      command("Automatic Updates", "arrow.down.circle",
+              checked: AppUpdates.controller.updater.automaticallyChecksForUpdates) {
+        closePanel()
+        let updater = AppUpdates.controller.updater
+        let enabled = !updater.automaticallyChecksForUpdates
+        updater.automaticallyChecksForUpdates = enabled
+        updater.automaticallyDownloadsUpdates = enabled
+      }
+      #endif
       command("Quit Open Surge", "power") { NSApp.terminate(nil) }
     }
     .padding(8)

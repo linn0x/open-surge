@@ -5,9 +5,15 @@
 <key>CFBundleName</key><string>Open Surge</string>
 <key>CFBundleExecutable</key><string>OpenSurge</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>0.4</string>
+<key>CFBundleShortVersionString</key><string>0.4.1</string>
 <key>CFBundleIconFile</key><string>AppIcon</string>
-<key>CFBundleVersion</key><string>17</string>
+<key>CFBundleVersion</key><string>18</string>
+<key>SUFeedURL</key><string>https://github.com/linn0x/open-surge/releases/latest/download/appcast.xml</string>
+<key>SUPublicEDKey</key><string>/ZG9CQXicnQl1U3ZLgnTpl85tHGk6wEXxnoBc5rJwJU=</string>
+<key>SUEnableAutomaticChecks</key><true/>
+<key>SUAutomaticallyUpdate</key><true/>
+<key>SURequireSignedFeed</key><true/>
+<key>SUVerifyUpdateBeforeExtraction</key><true/>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>NSSystemExtensionUsageDescription</key><string>Route application TCP and UDP through Open Surge when Enhanced Mode is enabled.</string>

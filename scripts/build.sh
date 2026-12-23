@@ -59,7 +59,14 @@ hashes=pathlib.Path(sys.argv[1]).read_text().splitlines()
 if len(hashes)!=3 or not all(re.fullmatch("[0-9a-f]{%d}" % n,h) for h,n in zip(hashes,(64,40,40))):
     raise SystemExit("Could not pin route-helper and core identities")
 PYHASH
-swift build -c release --product OpenSurge -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __routehash -Xlinker "$route_hashes"
+if [[ ${OPEN_SURGE_UPDATES:-0} == 1 ]]; then
+  : "${OPEN_SURGE_SIGN_IDENTITY:?Automatic updates require a signed distribution build}"
+  bash scripts/embed-sparkle.sh "$app"
+  set -- -Xswiftc -F -Xswiftc "$app/Contents/Frameworks" -Xlinker -F -Xlinker "$app/Contents/Frameworks" -Xlinker -rpath -Xlinker @executable_path/../Frameworks
+else
+  set --
+fi
+swift build -c release --product OpenSurge "$@" -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __routehash -Xlinker "$route_hashes"
 cp "$(swift build -c release --show-bin-path)/OpenSurge" "$app/Contents/MacOS/"
 build_helper DebugProxy debug-proxy
 if [[ ${OPEN_SURGE_SNELL_ADAPTER:-1} == 1 ]]; then

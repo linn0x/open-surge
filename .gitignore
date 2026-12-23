@@ -5,3 +5,13 @@ build/
 .swiftpm/
 __pycache__/
 *.pyc
+.env
+.env.*
+!.env.example
+*.p8
+*.p12
+*.pfx
+*.key
+*.provisionprofile
+*.mobileprovision
+*.bundle

@@ -1,10 +1,14 @@
 # Open Surge for Mac
 
-Open Surge 0.4 是原生 macOS 网络工具，界面以 Surge Mac 6.12.0（12900）为参照。SwiftUI 和 AppKit 提供桌面界面，随包的 open-surge-core 从本仓库 Go 源码编译，独立负责代理入口、规则求值、策略选择、连接管理和控制 API。加密协议复用各自的协议库。显式代理和自管网络功能可独立运行。使用原厂 Ponte 云端身份时需要本机运行已配对的原版 Surge。
+Open Surge 0.4.1 是原生 macOS 网络工具，界面以 Surge Mac 6.12.0（12900）为参照。SwiftUI 和 AppKit 提供桌面界面，随包的 open-surge-core 从本仓库 Go 源码编译，独立负责代理入口、规则求值、策略选择、连接管理和控制 API。加密协议复用各自的协议库。显式代理和自管网络功能可独立运行。使用原厂 Ponte 云端身份时需要本机运行已配对的原版 Surge。
 
 ## 打开与试用
 
-本轮验证的成品位于 [Parity Preview / Open Surge.app](<build/Parity Preview/Open Surge.app>)。自行运行 `scripts/build.sh` 时默认输出到 `build/Open Surge.app`。在 **Overview → HTTP & SOCKS5 Proxy** 启动本机代理，默认地址为 `127.0.0.1:16152`。在 **More** 可以修改停止状态的监听端口。在 **Rule** 添加、编辑、排序、启停规则和查看命中次数。在 **Policy** 切换出站模式或手选策略。在 **Dashboard** 查看活动连接，在 **Capture → Connections** 查看最近的路由决定。
+在 [GitHub Releases](https://github.com/linn0x/open-surge/releases/latest) 下载 Apple Silicon 版 DMG，要求 macOS 14 或更高版本。将 Open Surge 拖入「应用程序」后再打开。Open Surge 是独立项目，与 Surge 官方无隶属关系。
+
+从 0.4.1 起，官方签名发行版使用 Sparkle 自动检查和下载更新。可在菜单栏使用 **Check for Updates…** 手动检查，或用 **Automatic Updates** 切换自动更新。旧版本请先手动安装一次。更新重启会中断当前连接。
+
+自行运行 `scripts/build.sh` 时默认输出到 `build/Open Surge.app`。在 **Overview → HTTP & SOCKS5 Proxy** 启动本机代理，默认地址为 `127.0.0.1:16152`。在 **More** 可以修改停止状态的监听端口。在 **Rule** 添加、编辑、排序、启停规则和查看命中次数。在 **Policy** 切换出站模式或手选策略。在 **Dashboard** 查看活动连接，在 **Capture → Connections** 查看最近的路由决定。
 
 **System Proxy** 的 Developer ID 发行版使用 macOS 管理的后台辅助程序。首次使用时如系统要求，在「系统设置 → 通用 → 登录项与扩展」中允许 Open Surge。获准后，辅助程序负责开关本地代理和恢复原设置。旧版本已开启的系统代理首次恢复时仍可能需要管理员授权。
 
@@ -150,6 +154,12 @@ surge-cli profile delete Lab
 MCP 的 `manage_profile` 接收 `action` 和 `name`，创建和更新传入 `text`，订阅导入传入 `url`。创建和导入会切换当前配置。更新限当前独立本地配置，删除会将非活动、非默认配置移到废纸篓。`check` 只检查文本语法，完整校验可执行 `surge-cli profile check <path>`。
 
 `logs` 按时间从早到晚返回最近的引擎事件。首次默认 50 条，每次最多 200 条，单条最多 4096 个字符。后续传入上次的 `cursor`，`more` 为真时继续取下一页。应用保留 600 条，过期或清空后 `gap` 为真。CLI 跟随模式每秒检查一次，JSON 模式每个非空批次输出一行。MCP 可通过 `resources/subscribe` 订阅 `opensurge://logs`，收到 `notifications/resources/updated` 时用 `resources/read` 取最新快照，或用 `logs` 游标增量拉取，最后调用 `resources/unsubscribe`。
+
+## 发布更新
+
+发行构建使用原有 Developer ID 签名环境，另设 `OPEN_SURGE_UPDATES=1` 运行 `bash scripts/build.sh`。脚本校验固定版本的 Sparkle 归档，再签名嵌入框架。普通开发构建不加载更新框架。维护者同步递增应用和扩展的版本与构建号，签名、公证并装订最终 DMG 后运行 `python3 scripts/prepare-update.py <DMG路径>`。该脚本使用本机钥匙串内的更新密钥，检查签名与版本，生成 appcast.xml 和 SHA256SUMS。
+
+在 GitHub 创建标签为 v 加版本号的草稿 Release，上传原名 DMG、appcast.xml 和 SHA256SUMS，核对后发布为 Latest。客户端从最新稳定版获取签名更新清单。派生项目请更换清单地址、发布地址和更新公钥，并保管自己的签名私钥。
 
 ## 构建与验证
 
