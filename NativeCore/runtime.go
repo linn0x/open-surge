@@ -67,9 +67,10 @@ type Runtime struct {
 }
 
 type flow struct {
-	ioMu      sync.Mutex
-	closing   bool
-	ioPending sync.WaitGroup
+	explicitUDP bool
+	ioMu        sync.Mutex
+	closing     bool
+	ioPending   sync.WaitGroup
 	net.Conn
 	id       string
 	runtime  *Runtime
@@ -250,7 +251,7 @@ func (r *Runtime) reload(cfg *CoreConfig) error {
 	r.config.snellSessions.retire()
 	r.config.advancedSessions.retire()
 	cfg.virtualDNS = r.virtualDNS
-	cfg.udpProtection = r.config.udpProtection
+	cfg.udpProtection.Store(r.config.udpProtection.Load())
 	cfg.smart = r.config.smart
 	cfg.automatic.Store(r.config.choices().forConfig(cfg))
 	r.config.scriptHost.Load().cancel()
@@ -399,7 +400,7 @@ func (r *Runtime) planDial(ctx context.Context, network, address, source string)
 		}
 	}
 	kind, _ := ctx.Value(inboundKey{}).(string)
-	f := &flow{runtime: r, id: strconv.FormatUint(r.next.Add(1), 10), started: time.Now(), decision: decision,
+	f := &flow{explicitUDP: network == "udp" && cfg.explicitDirect(decision), runtime: r, id: strconv.FormatUint(r.next.Add(1), 10), started: time.Now(), decision: decision,
 		metadata: flowMetadata{hostSource: origin, network: network, host: input.policyHost(), sni: input.SNI, destinationPort: portText, sourceIP: src,
 			sourcePort: srcPortText, inboundPort: inPort, process: proc, signingID: signingID, inbound: kind}}
 	if net.ParseIP(host) != nil {
@@ -447,7 +448,8 @@ func (p *dialPlan) track(conn net.Conn, err error) (*flow, error) {
 		f.setRemoteIP(conn)
 	}
 	r.mu.Lock()
-	if r.closed || !deviceAdmissionValid(p.ctx, r.config) {
+	// A dial admitted before a switch must not publish a disallowed flow.
+	if r.closed || !deviceAdmissionValid(p.ctx, r.config) || f.blockedBy(r.config.protection()) {
 		r.mu.Unlock()
 		conn.Close()
 		return nil, net.ErrClosed

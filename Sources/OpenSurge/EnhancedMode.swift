@@ -135,6 +135,27 @@ import SystemExtensions
     }
   }
 
+  func updateGuard(_ enabled: Bool) async throws {
+    guard let connection = manager?.connection else { return }
+    if connection.status == .disconnected || connection.status == .invalid { return }
+    guard connection.status == .connected, let session = connection as? NETunnelProviderSession else {
+      throw AppError("Wait for Enhanced Mode to finish connecting.")
+    }
+    let (results, reply) = AsyncStream<Bool>.makeStream()
+    let message = Data((enabled ? "guard-on" : "guard-off").utf8)
+    try session.sendProviderMessage(message) { response in
+      reply.yield(response == message)
+      reply.finish()
+    }
+    let timer = Task {
+      try await Task.sleep(for: .seconds(3))
+      reply.finish()
+    }
+    defer { timer.cancel() }
+    for await ok in results where ok && manager?.connection === session && session.status == .connected { return }
+    throw AppError("Enhanced Mode did not confirm the change. Check the installed extension version.")
+  }
+
   func enable(port: Int, flowToken: String, failClosed: Bool) async throws {
     guard available else { return }
     let wasAwaitingApproval = awaitingApproval

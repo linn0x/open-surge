@@ -65,7 +65,7 @@ func main() {
 	}
 	cfg, err := loadConfig(*configFile)
 	if err == nil {
-		cfg.udpProtection = *protection
+		cfg.udpProtection.Store(protection)
 	}
 	if err == nil && *checkOnly {
 		fmt.Println("OK")
@@ -93,7 +93,6 @@ func main() {
 		if *moduleControl {
 			bridge := newModuleBridge(os.Stdout)
 			ctx = context.WithValue(ctx, moduleBridgeKey{}, bridge)
-			go func() { bridge.readReplies(os.Stdin); cancel() }()
 		} else if *parentStdin {
 			go func() {
 				_, _ = io.Copy(io.Discard, os.Stdin)
@@ -176,6 +175,9 @@ func runCore(ctx context.Context, cfg *CoreConfig, stateDir string, flowToken []
 	}
 	rt.moduleBridge, _ = ctx.Value(moduleBridgeKey{}).(*moduleBridge)
 	rt.flowToken = flowToken
+	if bridge := rt.moduleBridge; bridge != nil {
+		go func() { bridge.readReplies(os.Stdin, rt); cancel() }()
+	}
 	defer rt.Close()
 	exits := make(chan error, 4+len(portListeners))
 	servers := 1 + len(portListeners)

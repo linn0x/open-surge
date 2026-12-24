@@ -85,7 +85,7 @@ func TestUDPProtectionModes(t *testing.T) {
 			"proxies":      []PolicyConfig{{Name: "peer", Type: "socks5", Server: "127.0.0.1", Port: 1080, UDP: true}},
 			"proxy-groups": []GroupConfig{{Name: "group", Type: "select", Proxies: []string{"DIRECT", "peer"}}},
 			"rules":        []string{"DOMAIN,allowed.test,DIRECT", "DOMAIN,proxy.test,peer", "DOMAIN,group.test,group", "MATCH,DIRECT"}})
-		c.udpProtection = policy
+		c.udpProtection.Store(&policy)
 		for _, mode := range []string{"rule", "direct", "global"} {
 			for _, host := range []string{"allowed.test", "proxy.test", "group.test", "192.0.2.1", "2001:db8::1"} {
 				for _, port := range []int{443, 8443} {
@@ -122,7 +122,8 @@ func TestUDPProtectionModes(t *testing.T) {
 
 func TestUDPProtectionReloadAndProxyFailure(t *testing.T) {
 	c := routingFixture(t, nil)
-	c.udpProtection = "guarded"
+	guarded := "guarded"
+	c.udpProtection.Store(&guarded)
 	rt, err := newRuntime(c, "")
 	if err != nil {
 		t.Fatal(err)

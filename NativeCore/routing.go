@@ -41,14 +41,15 @@ type Decision struct {
 func normalizedHost(s string) string { return strings.ToLower(strings.TrimSuffix(s, ".")) }
 
 func (c *CoreConfig) Decide(ctx context.Context, in RouteInput, mode string, selections map[string]string) (Decision, error) {
-	if c.udpProtection == "strict" && in.Network == "udp" && in.Port == 443 && in.Host != "" {
+	policy := c.protection()
+	if policy == "strict" && in.Network == "udp" && in.Port == 443 && in.Host != "" {
 		return blockedUDP(in, "Block UDP/443"), nil
 	}
 	d, err := c.route(ctx, in, mode, selections)
-	if err == nil && c.udpProtection == "guarded" && in.Network == "udp" && d.Leaf == "DIRECT" {
+	if err == nil && policy == "guarded" && in.Network == "udp" && d.Leaf == "DIRECT" {
 		// An explicit non-final DIRECT rule is the only exception. A group
 		// selection, default route or direct mode is not an allow rule.
-		if d.Policy != "DIRECT" || d.RuleIndex < 0 || c.compiled[d.RuleIndex].kind == "MATCH" {
+		if !c.explicitDirect(d) {
 			return blockedUDP(in, "UDP fallback blocked"), nil
 		}
 	}

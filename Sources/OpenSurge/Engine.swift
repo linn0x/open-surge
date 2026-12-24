@@ -89,8 +89,67 @@ enum UDPProtection: String, CaseIterable {
   let live: LiveActivity
   @Published var running = false
   @Published private(set) var udpProtection: UDPProtection = .rules
-  func setUDPProtection(_ value: UDPProtection) {
-    guard !running, !busy, !enhanced.active else { return }
+  private var pendingUDP: (id: String, value: String, reply: AsyncStream<Bool>.Continuation)?
+
+  func receiveUDPResult(id: String, value: String, ok: Bool) {
+    guard let pendingUDP, pendingUDP.id == id, pendingUDP.value == value else { return }
+    pendingUDP.reply.yield(ok)
+    pendingUDP.reply.finish()
+  }
+
+  private func applyUDPToCore(_ value: UDPProtection) async throws {
+    guard let pipe = lifePipe?.fileHandleForWriting else { throw AppError("Engine unavailable.") }
+    let id = UUID().uuidString
+    let bytes = try JSONEncoder().encode(["id": id, "udpProtection": value.rawValue]) + Data([10])
+    let (results, reply) = AsyncStream<Bool>.makeStream()
+    pendingUDP = (id, value.rawValue, reply)
+    defer { pendingUDP = nil; reply.finish() }
+    moduleReplies.async {
+      do { try pipe.write(contentsOf: bytes) } catch { reply.finish() }
+    }
+    let timer = Task {
+      try await Task.sleep(for: .seconds(5))
+      reply.finish()
+    }
+    defer { timer.cancel() }
+    for await ok in results where ok { return }
+    throw AppError("The engine did not confirm the UDP protection change.")
+  }
+
+  func setUDPProtection(_ value: UDPProtection) async throws {
+    guard value != udpProtection else { return }
+    guard !busy, !enhanced.busy, running || !enhanced.active else {
+      throw AppError("Wait for the engine and Enhanced Mode to finish changing state.")
+    }
+    let previous = udpProtection
+    let session = generation
+    busy = true
+    defer { busy = false }
+    if running {
+      let changeGuard = (value == .guarded) != (previous == .guarded)
+      var sent = false
+      do {
+        if changeGuard { try await enhanced.updateGuard(value == .guarded) }
+        try checkGeneration(session)
+        sent = true
+        try await applyUDPToCore(value)
+        try checkGeneration(session)
+      } catch {
+        if session == generation {
+          // A lost acknowledgement can follow a successful switch. The
+          // ordered parent pipe makes a compensating command unambiguous.
+          if changeGuard { try? await enhanced.updateGuard(previous == .guarded) }
+          if sent && session == generation {
+            do { try await applyUDPToCore(previous) }
+            catch {
+              if session == generation { stop(unexpected: true); onUnexpectedExit?() }
+              throw AppError("The engine could not confirm UDP protection. Restart the engine.")
+            }
+          }
+        }
+        throw error
+      }
+    }
     defaults.set(value.rawValue, forKey: "udpProtection")
     udpProtection = value
   }
@@ -327,6 +386,7 @@ enum UDPProtection: String, CaseIterable {
     }
   }
   private func invalidateSession() {
+    pendingUDP?.reply.finish()
     generation = UUID()
     downloads.removeAll()
   }

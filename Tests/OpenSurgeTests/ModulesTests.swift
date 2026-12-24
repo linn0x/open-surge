@@ -307,23 +307,25 @@ extension ModulesTests {
       if (try? engine.setPort(Int.random(in: 25000...55000))) != nil { break }
     }
     XCTAssertEqual(engine.udpProtection, .rules)
-    for policy in [UDPProtection.strict, .guarded] {
-      engine.setUDPProtection(policy)
+    try await engine.setUDPProtection(.strict)
+    await engine.start()
+    guard engine.running else { return XCTFail(engine.error ?? engine.status) }
+    let originalSession = try XCTUnwrap(engine.enhancedFlowToken)
+    for policy in [UDPProtection.guarded, .strict, .rules] {
+      try await engine.setUDPProtection(policy)
+      XCTAssertTrue(engine.running)
+      XCTAssertEqual(engine.enhancedFlowToken, originalSession)
       XCTAssertEqual(defaults.string(forKey: "udpProtection"), policy.rawValue)
-      await engine.start()
-      guard engine.running else { return XCTFail(engine.error ?? engine.status) }
-      engine.setUDPProtection(.rules)
       XCTAssertEqual(engine.udpProtection, policy)
       try await engine.applyBaseProfile("[Rule]\nDOMAIN,allow.test,DIRECT\nFINAL,DIRECT")
       for (host, port, expected) in [
         ("allow.test", 443, policy == .strict ? "REJECT" : "DIRECT"),
-        ("192.0.2.1", 8443, policy == .strict ? "DIRECT" : "REJECT"),
+        ("192.0.2.1", 8443, policy == .guarded ? "REJECT" : "DIRECT"),
       ] {
         let result = try await engine.api("/v1/rules/explain", method: "POST",
           body: ["network": "udp", "host": host, "port": port])
         XCTAssertEqual(result["leaf"] as? String, expected)
       }
-      engine.stop()
     }
   }
 }

@@ -23,8 +23,8 @@ import (
 )
 
 type CoreConfig struct {
-	// A local launch setting. Profile and controller reloads cannot weaken it.
-	udpProtection      string
+	// Only the parent pipe may change this local setting.
+	udpProtection      atomic.Pointer[string]
 	ResourceDNSHosts   []string `json:"resource-dns-hosts"`
 	AlwaysRealIP       []string `json:"always-real-ip"`
 	virtualDNSBypass   map[string]bool

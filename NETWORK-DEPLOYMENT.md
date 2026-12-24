@@ -2,7 +2,7 @@
 
 ## UDP 保护
 
-停止内核和增强模式，在 Profiles → Modules → UDP protection 选择本机策略，随后重新启动。订阅刷新和配置重载会保留选择。独立运行内核时可传入 `-udp-protection rules|strict|guarded`。
+在 Profiles → Modules → UDP protection 选择本机策略。运行中可以直接切换，无需关闭内核或增强模式。内核会关闭新策略禁止的 UDP 连接，保留 TCP 和其他允许的 UDP 连接。切换时仍在拨号的连接也会在接入前复核。界面确认后保存选择，订阅刷新和配置重载会保留选择。若仍使用旧版系统扩展，切换防回退模式时可能需要先更新扩展。独立运行内核时可传入 `-udp-protection rules|strict|guarded`。
 
 | 选项 | 已接管流量的行为 |
 | --- | --- |

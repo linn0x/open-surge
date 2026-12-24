@@ -301,19 +301,35 @@ private struct ModuleUpdateView: View {
 private struct UDPProtectionPicker: View {
   @ObservedObject var engine: Engine
   @ObservedObject var enhanced: EnhancedModeController
+  @State private var failure: String?
+  @State private var applying = false
 
   var body: some View {
     VStack(alignment: .leading, spacing: 5) {
       Picker("UDP protection", selection: Binding(
-        get: { engine.udpProtection }, set: { engine.setUDPProtection($0) }
+        get: { engine.udpProtection }, set: { value in
+          applying = true
+          failure = nil
+          Task {
+            defer { applying = false }
+            do { try await engine.setUDPProtection(value) }
+            catch { failure = error.localizedDescription }
+          }
+        }
       )) {
         ForEach(UDPProtection.allCases, id: \.self) { Text($0.title).tag($0) }
       }
-      .disabled(engine.running || enhanced.active)
+      .disabled(applying || enhanced.busy || (!engine.running && enhanced.active))
       Text(engine.udpProtection.detail)
         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-      if engine.running || enhanced.active {
-        Text("Stop the engine and Enhanced Mode to change UDP protection.")
+      if let failure {
+        Text(failure).font(.caption).foregroundStyle(.red)
+      } else if applying {
+        Text("Applying UDP protection…").font(.caption)
+      } else if enhanced.active && !engine.running {
+        Text("Core offline. Turn off Enhanced Mode to release the traffic block.").font(.caption)
+      } else if engine.running {
+        Text("Changes apply immediately. Only UDP connections blocked by the new policy close.")
           .font(.caption).foregroundStyle(.secondary)
       }
     }

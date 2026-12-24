@@ -119,9 +119,17 @@ final class OpenSurgeTransparentProvider: NETransparentProxyProvider {
 
   override func handleAppMessage(_ messageData: Data, completionHandler: ((Data?) -> Void)? = nil) {
     lock.lock()
-    let ready = accepting && leaseReady
+    let response: Data?
+    if messageData == Data("virtual-dns".utf8) {
+      response = Data([accepting && leaseReady ? 1 : 0])
+    } else if accepting && (messageData == Data("guard-on".utf8) || messageData == Data("guard-off".utf8)) {
+      failClosed = messageData == Data("guard-on".utf8)
+      response = messageData
+    } else {
+      response = nil
+    }
     lock.unlock()
-    completionHandler?(messageData == Data("virtual-dns".utf8) ? Data([ready ? 1 : 0]) : nil)
+    completionHandler?(response)
   }
 
   override func stopProxy(

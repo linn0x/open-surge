@@ -110,6 +110,10 @@ extension Engine {
       let id = frame["id"] as? String, let action = frame["action"] as? String,
       let name = frame["name"] as? String, activeModuleSession(session)
     else { return }
+    if action == "udp-protection-result" {
+      receiveUDPResult(id: id, value: name, ok: frame["ok"] as? Bool == true)
+      return
+    }
     let status: Int
     let value: [String: Any]
     do {

@@ -16,9 +16,10 @@ import (
 // only after the application returns the outcome of that transaction.
 type moduleBridgeKey struct{}
 type moduleAnswer struct {
-	ID     string          `json:"id"`
-	Status int             `json:"status"`
-	Value  json.RawMessage `json:"value"`
+	UDPProtection string          `json:"udpProtection,omitempty"`
+	ID            string          `json:"id"`
+	Status        int             `json:"status"`
+	Value         json.RawMessage `json:"value"`
 }
 type moduleBridge struct {
 	writer  *json.Encoder
@@ -31,12 +32,22 @@ type moduleBridge struct {
 func newModuleBridge(w io.Writer) *moduleBridge {
 	return &moduleBridge{writer: json.NewEncoder(w), pending: map[string]chan moduleAnswer{}}
 }
-func (m *moduleBridge) readReplies(r io.Reader) {
+func (m *moduleBridge) readReplies(r io.Reader, rt *Runtime) {
 	dec := json.NewDecoder(r)
 	for {
 		var answer moduleAnswer
 		if err := dec.Decode(&answer); err != nil {
 			return
+		}
+		if answer.UDPProtection != "" {
+			ok := rt.switchUDPProtection(answer.UDPProtection)
+			m.writeMu.Lock()
+			err := m.writer.Encode(object{"id": answer.ID, "action": "udp-protection-result", "name": answer.UDPProtection, "ok": ok})
+			m.writeMu.Unlock()
+			if err != nil {
+				return
+			}
+			continue
 		}
 		m.mu.Lock()
 		ch := m.pending[answer.ID]
