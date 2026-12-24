@@ -545,7 +545,11 @@ func handleSOCKS(ctx context.Context, client *clientConn, dial routeDial, flowTo
 		}
 		relay(ctx, client, input, up)
 	case 3:
-		serveUDPAssociation(ctx, client, dest, dial)
+		ids := new(quicTracker)
+		if rt != nil {
+			ids = &rt.quicIDs
+		}
+		serveUDPAssociation(ctx, client, dest, dial, ids)
 	default:
 		_ = socksReply(client, 7, nil)
 	}

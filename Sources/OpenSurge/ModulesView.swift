@@ -14,6 +14,7 @@ struct ModulesView: View {
   private var selectedIndex: Int? { engine.modules.entries.firstIndex { $0.id == selected } }
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
+      UDPProtectionPicker(engine: engine, enhanced: engine.enhanced)
       List(engine.modules.entries, selection: $selected) { item in
         HStack {
           Toggle(
@@ -120,7 +121,7 @@ struct ModulesView: View {
       }
     }
     .padding(16)
-    .frame(minWidth: 590, minHeight: 360)
+    .frame(minWidth: 590, minHeight: 450)
     .background {
       ZStack {
         GlassWindowBackdrop(style: .main)
@@ -294,5 +295,27 @@ private struct ModuleUpdateView: View {
         }
       }
     }.padding(20).frame(minWidth: 380)
+  }
+}
+
+private struct UDPProtectionPicker: View {
+  @ObservedObject var engine: Engine
+  @ObservedObject var enhanced: EnhancedModeController
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 5) {
+      Picker("UDP protection", selection: Binding(
+        get: { engine.udpProtection }, set: { engine.setUDPProtection($0) }
+      )) {
+        ForEach(UDPProtection.allCases, id: \.self) { Text($0.title).tag($0) }
+      }
+      .disabled(engine.running || enhanced.active)
+      Text(engine.udpProtection.detail)
+        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+      if engine.running || enhanced.active {
+        Text("Stop the engine and Enhanced Mode to change UDP protection.")
+          .font(.caption).foregroundStyle(.secondary)
+      }
+    }
   }
 }

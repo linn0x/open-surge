@@ -127,3 +127,103 @@ func TestUDPAssociationCloseInterruptsUpstreamWrite(t *testing.T) {
 	control.Close()
 	awaitUDPEvent(t, conn.closed)
 }
+
+// A long header recognized by identifyDatagram, not a complete TLS handshake.
+const quicTestHeader = "\xc0\x00\x00\x00\x01\x01\x07\x01\x08\x00\x00\x00"
+
+func TestUDPAssociationQUICDuringPendingDial(t *testing.T) {
+	started, release := make(chan struct{}), make(chan struct{})
+	defer close(release)
+	seen := make(chan string, 2)
+	_, send := udpAssociationFixture(t, func(ctx context.Context, _, _, _ string) (net.Conn, error) {
+		proto := routeProtocol(ctx)
+		if proto == "UDP" {
+			close(started)
+			select {
+			case <-release:
+			case <-ctx.Done():
+			}
+		} else {
+			seen <- proto
+		}
+		return nil, io.EOF
+	})
+	send(443, "ordinary")
+	awaitUDPEvent(t, started)
+	send(443, quicTestHeader)
+	if got := awaitUDPEvent(t, seen); got != "QUIC" {
+		t.Fatal(got)
+	}
+}
+
+func TestUDPAssociationBlockQUICAfterDirect(t *testing.T) {
+	rt, addr := enhancedRuntimeFixture(t)
+	if err := rt.reload(routingFixture(t, object{"rules": []string{"PROTOCOL,QUIC,REJECT", "MATCH,DIRECT"}})); err != nil {
+		t.Fatal(err)
+	}
+	sink, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sink.Close()
+	ctrl := connectTestTCP(t, addr)
+	tag := greetEnhancedFlow(t, ctrl, "/Test", "test.app", true)
+	mustWrite(t, ctrl, (socksAddr{"0.0.0.0", 0}).appendTo([]byte{5, 3, 0}))
+	client, err := net.Dial("udp4", socksResult(t, ctrl, 0).String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	target := socksAddr{"127.0.0.1", uint16(sink.LocalAddr().(*net.UDPAddr).Port)}
+	send := func(data string) {
+		header := target.appendTo(append(append([]byte{}, tag...), 0, 0, 0))
+		mustWrite(t, client, append(header, data...))
+	}
+	check := func(want string) {
+		t.Helper()
+		buf := make([]byte, 128)
+		sink.SetReadDeadline(time.Now().Add(2 * time.Second))
+		n, err := sink.Read(buf)
+		if err != nil || string(buf[:n]) != want {
+			t.Fatalf("received %x, want %q, err %v", buf[:n], want, err)
+		}
+	}
+	send("before")
+	check("before")
+	send(captureQUICInitial(t))
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		rows := rt.recentSnapshot()
+		if len(rows) > 0 && rows[0]["status"] == "Rejected" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("QUIC was not rejected")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	send("after")
+	check("after")
+}
+
+func TestUDPAssociationKeepsQUICShortHeaderOnSelectedRoute(t *testing.T) {
+	local, remote := net.Pipe()
+	defer remote.Close()
+	writes := make(chan string, 2)
+	conn := &controlledUDPConn{Conn: local, reading: make(chan struct{}), closed: make(chan struct{}), writePacket: func(b []byte) (int, error) {
+		writes <- string(b)
+		return len(b), nil
+	}}
+	_, send := udpAssociationFixture(t, func(ctx context.Context, _, _, _ string) (net.Conn, error) {
+		if routeProtocol(ctx) != "QUIC" {
+			return nil, io.EOF
+		}
+		return conn, nil
+	})
+	for _, data := range []string{quicTestHeader, "\x40" + string(make([]byte, 20))} {
+		send(443, data)
+		if got := awaitUDPEvent(t, writes); got != data {
+			t.Fatalf("got %x, want %x", got, data)
+		}
+	}
+}

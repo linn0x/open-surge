@@ -39,6 +39,7 @@ final class OpenSurgeTransparentProvider: NETransparentProxyProvider {
   private var leaseReady = false
   private var sessions: [ObjectIdentifier: FlowSession] = [:]
   private var accepting = false
+  private var failClosed = false
   private var stopping = false
   private var pendingStops: [() -> Void] = []
   private var pendingStart: UUID?
@@ -66,6 +67,7 @@ final class OpenSurgeTransparentProvider: NETransparentProxyProvider {
     }
     let ticket = UUID()
     pendingStart = ticket
+    failClosed = config.providerConfiguration?["failClosed"] as? Bool == true
     accepting = false
     lock.unlock()
     let settings = NETransparentProxyNetworkSettings(tunnelRemoteAddress: "127.0.0.1")
@@ -170,8 +172,14 @@ final class OpenSurgeTransparentProvider: NETransparentProxyProvider {
     let key = ObjectIdentifier(flow)
     lock.lock()
     guard accepting, let token = flowToken, sessions[key] == nil, let relay = try? SOCKSFlow(proxyPort: port) else {
+      let block = failClosed
       lock.unlock()
-      return false
+      if block {
+        let error = FlowError("Protected proxy unavailable.")
+        flow.closeReadWithError(error)
+        flow.closeWriteWithError(error)
+      }
+      return block
     }
     let session = FlowSession(flow, relay)
     sessions[key] = session

@@ -64,11 +64,36 @@ private struct ControllerRejection: LocalizedError {
   init(folder: URL) { traffic = TrafficHistory(folder: folder) }
 }
 
+enum UDPProtection: String, CaseIterable {
+  case rules, strict, guarded
+
+  var title: String {
+    switch self {
+    case .rules: return "Follow rules"
+    case .strict: return "Block UDP/443"
+    case .guarded: return "Prevent direct fallback"
+    }
+  }
+  var detail: String {
+    switch self {
+    case .rules: return "Use the Block QUIC module below to reject recognized QUIC in rule mode."
+    case .strict: return "Reject UDP/443 for every destination and mode, including ordinary UDP."
+    case .guarded: return "Allow direct UDP only via an explicit non-final DIRECT rule. If the core exits unexpectedly, Enhanced Mode stays connected and blocks captured traffic until you turn it off."
+    }
+  }
+}
+
 @MainActor final class Engine: ObservableObject {
   let routeAuthorization = SystemRouteAuthorization()
   let enhanced = EnhancedModeController()
   let live: LiveActivity
   @Published var running = false
+  @Published private(set) var udpProtection: UDPProtection = .rules
+  func setUDPProtection(_ value: UDPProtection) {
+    guard !running, !busy, !enhanced.active else { return }
+    defaults.set(value.rawValue, forKey: "udpProtection")
+    udpProtection = value
+  }
   @Published var busy = false
   @Published var error: String?
   @Published var status = "Engine stopped"
@@ -176,6 +201,7 @@ private struct ControllerRejection: LocalizedError {
       profileWarnings = fallback.warnings
       self.error = error.localizedDescription
     }
+    udpProtection = UDPProtection(rawValue: defaults.string(forKey: "udpProtection") ?? "") ?? .rules
     let savedPort = defaults.integer(forKey: "proxyPort")
     port = (1...65535).contains(savedPort) ? savedPort : 16152
     mode = defaults.string(forKey: "outboundMode") ?? "rule"
@@ -331,6 +357,10 @@ private struct ControllerRejection: LocalizedError {
 
   func start() async {
     guard task == nil, !busy else { return }
+    if enhanced.active && udpProtection == .guarded {
+      error = "Turn off Enhanced Mode to release the traffic block, then enable it again to reconnect."
+      return
+    }
     invalidateSession()
     let generation = self.generation
     busy = true
@@ -379,7 +409,8 @@ private struct ControllerRejection: LocalizedError {
       let lifetime = Pipe()
       // EOF on the parent pipe also shuts down the core if the UI crashes.
       child.executableURL = binary
-      child.arguments = ["-parent-stdin", "-enhanced-flow-token-stdin", "-module-bridge", "-d", folder.path, "-f",
+      let protectionOptions = udpProtection == .rules ? [] : ["-udp-protection", udpProtection.rawValue]
+      child.arguments = protectionOptions + ["-parent-stdin", "-enhanced-flow-token-stdin", "-module-bridge", "-d", folder.path, "-f",
                          folder.appendingPathComponent("engine.json").path]
       let modulePipe = Pipe()
       let moduleFrames = ModuleFrames()
@@ -410,7 +441,7 @@ private struct ControllerRejection: LocalizedError {
       child.terminationHandler = { [weak self] child in
         Task { @MainActor in
           if self?.task === child {
-            self?.stop()
+            self?.stop(unexpected: true)
             self?.onUnexpectedExit?()
             self?.status = "Engine exited (\(child.terminationStatus))"
           }
@@ -457,17 +488,17 @@ private struct ControllerRejection: LocalizedError {
         }
       }
     } catch {
-      stop()
+      stop(unexpected: true)
       self.error = error.localizedDescription
     }
   }
 
-  func stop() {
+  func stop(unexpected: Bool = false) {
     geoIPTimer?.cancel()
     geoIPTimer = nil
     onWillStop?()
     routeAuthorization.cancelPrompt()
-    enhanced.stop()
+    if !unexpected || udpProtection != .guarded { enhanced.stop() }
     enhancedFlowToken = nil
     invalidateSession()
     stopDebugger()
@@ -611,7 +642,7 @@ private struct ControllerRejection: LocalizedError {
       // A timeout may follow a successful server-side reload. Stopping the helper
       // makes the durable, previously selected configuration authoritative again.
       if running && self.generation == generation {
-        stop()
+        stop(unexpected: true)
         onUnexpectedExit?()
       }
       throw error
@@ -759,7 +790,7 @@ private struct ControllerRejection: LocalizedError {
       try database.publish(candidate)
     } catch let error as ControllerRejection { throw error }
     catch {
-      if updateCore && running && generation == session { stop(); onUnexpectedExit?() }
+      if updateCore && running && generation == session { stop(unexpected: true); onUnexpectedExit?() }
       throw error
     }
     readLog(Data("Country GeoIP database updated.\n".utf8))

@@ -239,3 +239,44 @@ func TestPacketBridgeDarwinAddressFamilyFraming(t *testing.T) {
 		t.Fatal("bridge did not stop")
 	}
 }
+
+func TestGatewayUDPClassifiesBeforeWrite(t *testing.T) {
+	for _, warm := range []bool{false, true} {
+		t.Run(map[bool]string{false: "first", true: "after-udp"}[warm], func(t *testing.T) {
+			client, app := net.Pipe()
+			defer app.Close()
+			defer client.Close()
+			app.SetDeadline(time.Now().Add(2 * time.Second))
+			upstream, sink := net.Pipe()
+			defer sink.Close()
+			seen := make(chan string, 3)
+			p := packetFlows{dial: func(ctx context.Context, _, _, _ string) (net.Conn, error) {
+				proto := routeProtocol(ctx)
+				seen <- proto
+				if proto == "QUIC" {
+					return nil, errors.New("blocked")
+				}
+				return upstream, nil
+			}}
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			done := make(chan struct{})
+			go func() { defer close(done); p.forwardUDP(ctx, client, "192.0.2.1:443", "127.0.0.1:12345") }()
+			if warm {
+				mustWrite(t, app, []byte("plain"))
+				if got := awaitUDPEvent(t, seen); got != "UDP" {
+					t.Fatal(got)
+				}
+				sink.SetReadDeadline(time.Now().Add(2 * time.Second))
+				if string(exact(t, sink, 5)) != "plain" {
+					t.Fatal("ordinary UDP lost")
+				}
+			}
+			mustWrite(t, app, []byte(quicTestHeader))
+			if got := awaitUDPEvent(t, seen); got != "QUIC" {
+				t.Fatal(got)
+			}
+			awaitUDPEvent(t, done)
+		})
+	}
+}

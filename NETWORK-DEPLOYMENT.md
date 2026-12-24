@@ -1,5 +1,21 @@
 # macOS 网络接入与验证
 
+## UDP 保护
+
+停止内核和增强模式，在 Profiles → Modules → UDP protection 选择本机策略，随后重新启动。订阅刷新和配置重载会保留选择。独立运行内核时可传入 `-udp-protection rules|strict|guarded`。
+
+| 选项 | 已接管流量的行为 |
+| --- | --- |
+| Follow rules（默认） | 保留配置分流。在规则模式下，启用 Block QUIC 模块可按规则顺序拒绝识别到的 QUIC。 |
+| Block UDP/443 | 在普通分流前拒绝所有发往 443 的 UDP，包括非 QUIC、代理出口和明确直连。其他端口按规则处理。 |
+| Prevent direct fallback | UDP 只有命中明确指定 DIRECT 的非 FINAL 规则才可直连。FINAL、策略组选中 DIRECT 和全局直连模式下的隐式直连都会被拒绝。代理连接失败不会改用直连。 |
+
+后两项互斥。防回退模式允许代理转发 UDP/443，也允许订阅中的显式直连规则，需检查宽泛的直连例外。TCP 沿用现有分流。域名缺失时，这些机制无法推断网站归属。若需保护特定网站的 TCP 流量，请另外配置域名代理规则并检查代理组选择。
+
+防回退模式下，若内核异常退出，应用保留已连接的透明代理扩展。扩展仍在接管时，无法建立核心连接的 TCP 和 UDP 流会被关闭。关闭再开启 Enhanced Mode 可恢复连接，关闭期间保护暂停。主动停止、系统扩展自身退出、系统排除流量及独立 DNS 解析不在此保证内。
+
+SOCKS 和 IP Gateway 会检查后续 QUIC 长包头。对已观察到的至少 8 字节连接 ID，内核也会在来源范围内匹配迁移后的短包头，对新端点重新选路。每个跟踪表最多保存 1024 条记录，空闲两分钟过期。未知或轮换的 ID 可能无法识别。验证见 [UDP 路由测试](NativeCore/udp_egress_test.go)、[迁移测试](NativeCore/quic_tracking_test.go) 和 [Z3 有限模型](verification/UDPEgress.smt2)。
+
 ## 增强模式
 
 Overview 的 Enhanced Mode 通过 Apple 的透明代理系统扩展接收本机应用的出站 TCP 和 UDP 流，再经回环 SOCKS5 接入当前核心策略。TCP 支持半关闭，UDP 保留每个数据报的目标地址。系统扩展排除回环目的地、容器应用和随包核心进程。Apple 对系统扩展的部署要求见 [TN3134](https://developer.apple.com/documentation/technotes/tn3134-network-extension-provider-deployment)，对透明流代理的建议见 [TN3120](https://developer.apple.com/documentation/technotes/tn3120-expected-use-cases-for-network-extension-packet-tunnel-providers)。

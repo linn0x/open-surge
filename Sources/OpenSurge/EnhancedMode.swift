@@ -135,7 +135,7 @@ import SystemExtensions
     }
   }
 
-  func enable(port: Int, flowToken: String) async throws {
+  func enable(port: Int, flowToken: String, failClosed: Bool) async throws {
     guard available else { return }
     let wasAwaitingApproval = awaitingApproval
     guard !busy || wasAwaitingApproval else { return }
@@ -172,7 +172,7 @@ import SystemExtensions
       let config = NETunnelProviderProtocol()
       config.providerBundleIdentifier = Self.providerID
       config.serverAddress = "127.0.0.1"
-      config.providerConfiguration = ["proxyPort": port, "virtualDNS": true]
+      config.providerConfiguration = ["proxyPort": port, "virtualDNS": true, "failClosed": failClosed]
       value.protocolConfiguration = config
       value.localizedDescription = "Open Surge Enhanced Mode"
       value.isEnabled = true
@@ -273,7 +273,7 @@ func setEnhancedMode(_ on: Bool, engine: Engine, controller: EnhancedModeControl
     if on {
       if !engine.running { await engine.start() }
       guard engine.running, let token = engine.enhancedFlowToken else { return }
-      do { try await controller.enable(port: engine.port, flowToken: token) }
+      do { try await controller.enable(port: engine.port, flowToken: token, failClosed: engine.udpProtection == .guarded) }
       catch is CancellationError {}
       catch { engine.error = error.localizedDescription }
     } else {
@@ -303,16 +303,20 @@ struct EnhancedModeCard: View {
   @ObservedObject var controller: EnhancedModeController
   @Environment(\.colorScheme) private var scheme
   @State private var showRoutes = false
+  private var held: Bool { controller.active && !engine.running && engine.udpProtection == .guarded }
   private var statusText: String {
-    controller.available ? controller.status : "Signing required"
+    if held { return "Core offline · Traffic blocked" }
+    return controller.available ? controller.status : "Signing required"
   }
   private var statusHelp: String {
-    controller.available
+    if held { return "Turn Enhanced Mode off and back on to reconnect. Protection pauses while off." }
+    return controller.available
       ? controller.status
       : "Developer-signed system extension required for Enhanced Mode"
   }
   private var statusColor: Color {
     let dark = scheme == .dark
+    if held { return GlassPalette.warning(dark: dark) }
     if controller.active { return GlassPalette.success(dark: dark) }
     return controller.available ? GlassPalette.warning(dark: dark) : GlassPalette.inactive(dark: dark)
   }

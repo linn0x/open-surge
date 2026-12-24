@@ -29,6 +29,7 @@ type ruleCounter struct {
 }
 
 type Runtime struct {
+	quicIDs           quicTracker
 	virtualDNS        *virtualDNSPool
 	up, down          int64
 	next              atomic.Uint64
@@ -249,6 +250,7 @@ func (r *Runtime) reload(cfg *CoreConfig) error {
 	r.config.snellSessions.retire()
 	r.config.advancedSessions.retire()
 	cfg.virtualDNS = r.virtualDNS
+	cfg.udpProtection = r.config.udpProtection
 	cfg.smart = r.config.smart
 	cfg.automatic.Store(r.config.choices().forConfig(cfg))
 	r.config.scriptHost.Load().cancel()

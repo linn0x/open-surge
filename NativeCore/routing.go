@@ -41,6 +41,25 @@ type Decision struct {
 func normalizedHost(s string) string { return strings.ToLower(strings.TrimSuffix(s, ".")) }
 
 func (c *CoreConfig) Decide(ctx context.Context, in RouteInput, mode string, selections map[string]string) (Decision, error) {
+	if c.udpProtection == "strict" && in.Network == "udp" && in.Port == 443 && in.Host != "" {
+		return blockedUDP(in, "Block UDP/443"), nil
+	}
+	d, err := c.route(ctx, in, mode, selections)
+	if err == nil && c.udpProtection == "guarded" && in.Network == "udp" && d.Leaf == "DIRECT" {
+		// An explicit non-final DIRECT rule is the only exception. A group
+		// selection, default route or direct mode is not an allow rule.
+		if d.Policy != "DIRECT" || d.RuleIndex < 0 || c.compiled[d.RuleIndex].kind == "MATCH" {
+			return blockedUDP(in, "UDP fallback blocked"), nil
+		}
+	}
+	return d, err
+}
+
+func blockedUDP(in RouteInput, reason string) Decision {
+	return Decision{Address: net.JoinHostPort(in.Host, strconv.Itoa(in.Port)), RuleIndex: -1, Rule: reason, Policy: "REJECT", Leaf: "REJECT", Chain: []string{"REJECT"}}
+}
+
+func (c *CoreConfig) route(ctx context.Context, in RouteInput, mode string, selections map[string]string) (Decision, error) {
 	d := Decision{Address: net.JoinHostPort(in.Host, strconv.Itoa(in.Port)), RuleIndex: -1}
 	if in.Host == "" || in.Port < 1 || in.Port > 65535 {
 		return d, fmt.Errorf("invalid destination")

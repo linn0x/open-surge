@@ -24,7 +24,7 @@ type udpFlowSlot struct {
 
 // A UDP relay socket belongs to exactly one SOCKS control connection. Packets from
 // other clients cannot use its endpoint, and closing the TCP control stops all flows.
-func serveUDPAssociation(parent context.Context, control *clientConn, indicated socksAddr, dial routeDial) {
+func serveUDPAssociation(parent context.Context, control *clientConn, indicated socksAddr, dial routeDial, ids *quicTracker) {
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
 	peer := control.RemoteAddr().(*net.TCPAddr).IP
@@ -58,7 +58,13 @@ func serveUDPAssociation(parent context.Context, control *clientConn, indicated 
 	defer stop()
 
 	var mu sync.Mutex
-	flows := make(map[string]*udpFlowSlot)
+	// A newly recognized QUIC handshake must never join an ordinary
+	// UDP dial or its pending queue, even for the same destination.
+	type flowKey struct {
+		address string
+		quic    bool
+	}
+	flows := make(map[flowKey]*udpFlowSlot)
 	var readers sync.WaitGroup
 	defer func() {
 		cancel()
@@ -69,9 +75,11 @@ func serveUDPAssociation(parent context.Context, control *clientConn, indicated 
 	}()
 
 	buf := make([]byte, 65535)
+	scope := peer.String()
 	var tag []byte
 	if original, ok := parent.Value(enhancedFlowKey{}).(*enhancedFlowIdentity); ok {
 		tag = original.udpTag
+		scope += "\x00" + original.signingID + "\x00" + original.path
 	}
 	clientPort := int(indicated.port)
 	for {
@@ -101,10 +109,20 @@ func serveUDPAssociation(parent context.Context, control *clientConn, indicated 
 		if clientPort == 0 {
 			clientPort = source.Port
 		}
-		key := target.String()
 		payload := packet[len(packet)-frame.Len():]
+		protocol := ids.classify(scope, payload)
+		key := flowKey{address: target.String(), quic: protocol == "QUIC"}
 
 		mu.Lock()
+		// A protected short header needs at least the first byte, four
+		// bytes before the protection sample and the 16-byte sample.
+		// Only associate ambiguous packets with an existing QUIC route.
+		if protocol == "UDP" && len(payload) >= 21 {
+			key.quic = true
+			if flows[key] == nil {
+				key.quic = false
+			}
+		}
 		slot := flows[key]
 		if slot != nil {
 			if slot.conn != nil {
@@ -135,7 +153,7 @@ func serveUDPAssociation(parent context.Context, control *clientConn, indicated 
 
 		dst := &net.UDPAddr{IP: slices.Clone(source.IP), Port: source.Port, Zone: source.Zone}
 		header := target.appendTo(append(slices.Clone(tag), 0, 0, 0))
-		go func(key string, slot *udpFlowSlot, protoPayload []byte, dst *net.UDPAddr, header []byte) {
+		go func(key flowKey, slot *udpFlowSlot, protocol string, dst *net.UDPAddr, header []byte) {
 			defer readers.Done()
 			defer func() {
 				mu.Lock()
@@ -143,7 +161,7 @@ func serveUDPAssociation(parent context.Context, control *clientConn, indicated 
 				mu.Unlock()
 			}()
 			dialCtx, stopDial := context.WithTimeout(ctx, 10*time.Second)
-			conn, err := dial(withRouteProtocol(dialCtx, identifyDatagram(protoPayload)), "udp", key, dst.String())
+			conn, err := dial(withRouteProtocol(dialCtx, protocol), "udp", key.address, dst.String())
 			stopDial()
 			if err != nil {
 				return
@@ -189,11 +207,14 @@ func serveUDPAssociation(parent context.Context, control *clientConn, indicated 
 				if err != nil {
 					return
 				}
+				if key.quic {
+					ids.remember(scope, packet[len(header):len(header)+count], true)
+				}
 				_, err = socket.WriteToUDP(packet[:len(header)+count], dst)
 				if err != nil {
 					return
 				}
 			}
-		}(key, slot, first, dst, header)
+		}(key, slot, protocol, dst, header)
 	}
 }

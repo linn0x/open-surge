@@ -196,6 +196,7 @@ func writePackets(ctx context.Context, c net.Conn, link *channel.Endpoint) {
 }
 
 type packetFlows struct {
+	quicIDs quicTracker
 	ctx     context.Context
 	dial    routeDial
 	mu      sync.Mutex
@@ -218,40 +219,98 @@ func (p *packetFlows) release() { p.mu.Lock(); p.count--; p.mu.Unlock(); p.worke
 func (p *packetFlows) forward(network string, id stack.TransportEndpointID, client net.Conn) {
 	defer p.release()
 	defer client.Close()
-	ctx, cancel := context.WithTimeout(context.WithValue(p.ctx, inboundKey{}, "IP Gateway"), 10*time.Second)
+	ctx := context.WithValue(p.ctx, inboundKey{}, "IP Gateway")
 	destination := net.JoinHostPort(id.LocalAddress.String(), strconv.Itoa(int(id.LocalPort)))
 	source := net.JoinHostPort(id.RemoteAddress.String(), strconv.Itoa(int(id.RemotePort)))
+	if network == "udp" {
+		p.forwardUDP(ctx, client, destination, source)
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	upstream, err := p.dial(ctx, network, destination, source)
 	cancel()
 	if err != nil {
 		return
 	}
 	defer upstream.Close()
-	if network == "tcp" {
-		relay(p.ctx, client, client, upstream)
-		return
-	}
-	stop := context.AfterFunc(p.ctx, func() { client.Close(); upstream.Close() })
+	relay(p.ctx, client, client, upstream)
+}
+
+// Read before dialing so protocol rules see the first datagram. If a
+// handshake appears later, retire the old route before sending that packet.
+func (p *packetFlows) forwardUDP(ctx context.Context, client net.Conn, destination, source string) {
+	stop := context.AfterFunc(ctx, func() { client.Close() })
 	defer stop()
-	done := make(chan struct{})
-	pump := func(to, from net.Conn) {
-		defer from.Close()
-		defer to.Close()
-		b := make([]byte, 65535)
+	buf := make([]byte, 65535)
+	client.SetReadDeadline(time.Now().Add(udpIdle))
+	scope, _, _ := net.SplitHostPort(source)
+	n, err := client.Read(buf)
+	protocol := "QUIC"
+	if err == nil {
+		protocol = p.quicIDs.classify(scope, buf[:n])
+	}
+	for err == nil {
+		dialCtx, cancel := context.WithTimeout(withRouteProtocol(ctx, protocol), 10*time.Second)
+		upstream, dialErr := p.dial(dialCtx, "udp", destination, source)
+		cancel()
+		if dialErr != nil {
+			return
+		}
+		n, err = p.relayGatewayUDP(ctx, client, upstream, buf, n, protocol, scope)
+		protocol = "QUIC"
+	}
+}
+
+// A nil error returns the unsent QUIC handshake in buf for a fresh dial.
+func (p *packetFlows) relayGatewayUDP(ctx context.Context, client, upstream net.Conn, buf []byte, n int, protocol, scope string) (int, error) {
+	stop := context.AfterFunc(ctx, func() { upstream.Close() })
+	defer stop()
+	retiring, done := make(chan struct{}), make(chan struct{})
+	defer func() {
+		close(retiring)
+		upstream.Close()
+		// Interrupt a blocked reply before waiting for the old route.
+		client.SetWriteDeadline(time.Now())
+		<-done
+		client.SetWriteDeadline(time.Time{})
+	}()
+	go func() {
+		defer close(done)
+		reply := make([]byte, 65535)
 		for {
-			from.SetReadDeadline(time.Now().Add(udpIdle))
-			n, err := from.Read(b)
-			if err != nil {
-				return
+			upstream.SetReadDeadline(time.Now().Add(udpIdle))
+			size, err := upstream.Read(reply)
+			if err == nil {
+				if protocol == "QUIC" {
+					p.quicIDs.remember(scope, reply[:size], true)
+				}
+				_, err = client.Write(reply[:size])
 			}
-			if _, err = to.Write(b[:n]); err != nil {
+			if err != nil {
+				select {
+				case <-retiring:
+				default:
+					client.Close()
+					upstream.Close()
+				}
 				return
 			}
 		}
+	}()
+	for {
+		if _, err := upstream.Write(buf[:n]); err != nil {
+			return 0, err
+		}
+		client.SetReadDeadline(time.Now().Add(udpIdle))
+		size, err := client.Read(buf)
+		if err != nil {
+			return 0, err
+		}
+		n = size
+		if protocol != "QUIC" && p.quicIDs.classify(scope, buf[:n]) == "QUIC" {
+			return n, nil
+		}
 	}
-	go func() { defer close(done); pump(client, upstream) }()
-	pump(upstream, client)
-	<-done
 }
 
 type serializedIPConn struct {

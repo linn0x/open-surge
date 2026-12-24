@@ -287,3 +287,43 @@ final class ModulesTests: XCTestCase {
     XCTAssertEqual(try store.text(for: ProfileStore.defaultName), baseText)
   }
 }
+
+extension ModulesTests {
+  @MainActor func testLocalUDPProtectionSurvivesReload() async throws {
+    let helpers = PackagedCLITests.helpers
+    guard FileManager.default.isExecutableFile(atPath: helpers.appendingPathComponent("open-surge-core").path)
+    else { throw XCTSkip("Build macOS helpers first.") }
+    let suite = UUID().uuidString
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
+    try ProfileStore(directory: dir).save("[Rule]\nFINAL,DIRECT", named: ProfileStore.defaultName)
+    let engine = Engine(profileDirectory: dir, helperDirectory: helpers, defaults: defaults)
+    defer {
+      engine.stop()
+      defaults.removePersistentDomain(forName: suite)
+      try? FileManager.default.removeItem(at: dir)
+    }
+    for _ in 0..<20 {
+      if (try? engine.setPort(Int.random(in: 25000...55000))) != nil { break }
+    }
+    XCTAssertEqual(engine.udpProtection, .rules)
+    for policy in [UDPProtection.strict, .guarded] {
+      engine.setUDPProtection(policy)
+      XCTAssertEqual(defaults.string(forKey: "udpProtection"), policy.rawValue)
+      await engine.start()
+      guard engine.running else { return XCTFail(engine.error ?? engine.status) }
+      engine.setUDPProtection(.rules)
+      XCTAssertEqual(engine.udpProtection, policy)
+      try await engine.applyBaseProfile("[Rule]\nDOMAIN,allow.test,DIRECT\nFINAL,DIRECT")
+      for (host, port, expected) in [
+        ("allow.test", 443, policy == .strict ? "REJECT" : "DIRECT"),
+        ("192.0.2.1", 8443, policy == .strict ? "DIRECT" : "REJECT"),
+      ] {
+        let result = try await engine.api("/v1/rules/explain", method: "POST",
+          body: ["network": "udp", "host": host, "port": port])
+        XCTAssertEqual(result["leaf"] as? String, expected)
+      }
+      engine.stop()
+    }
+  }
+}

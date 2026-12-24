@@ -44,7 +44,14 @@ func main() {
 	moduleControl := flag.Bool("module-bridge", false, "use parent pipes for module management")
 	enhancedFlow := flag.Bool("enhanced-flow-token-stdin", false, "read the enhanced flow launch key from the parent pipe")
 	parentStdin := flag.Bool("parent-stdin", false, "exit when the parent closes stdin")
+	protection := flag.String("udp-protection", "rules", "UDP policy: rules, strict or guarded")
 	flag.Parse()
+	switch *protection {
+	case "rules", "strict", "guarded":
+	default:
+		fmt.Fprintln(os.Stderr, "invalid -udp-protection")
+		os.Exit(2)
+	}
 	if *convert {
 		if err := convertSubscription(os.Stdin, os.Stdout); err != nil {
 			fmt.Fprintln(os.Stderr, err)
@@ -57,6 +64,9 @@ func main() {
 		os.Exit(2)
 	}
 	cfg, err := loadConfig(*configFile)
+	if err == nil {
+		cfg.udpProtection = *protection
+	}
 	if err == nil && *checkOnly {
 		fmt.Println("OK")
 		return
